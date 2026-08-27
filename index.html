@@ -1,0 +1,1936 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Friday Five — the A+ Studio weekly creative check-in.">
+<title>Friday Five</title>
+
+<!-- ============================================================
+     FRIDAY FIVE ✋  —  A+ Studio weekly creative check-in
+     Single file. No build step. Open index.html and go.
+
+     SECTIONS IN THIS FILE
+       1. STYLE        — design tokens, layout, components
+       2. MARKUP       — app shell (progress bar + stage)
+       3. CONFIG       — where you plug a backend in later
+       4. QUESTION DATA— all copy + options live in QUESTIONS[]
+       5. STATE        — answers object + localStorage autosave
+       6. RENDER       — turns question data into screens
+       7. NAVIGATION   — validation, transitions, keyboard
+       8. FINALE       — the very serious question + dodging NO
+       9. SUBMISSION   — submitFridayFive(), JSON + CSV export
+     ============================================================ -->
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap');
+
+/* ============================================================
+   1. STYLE — TOKENS
+   One dominant colour per screen. Themes are applied by setting
+   --bg / --fg on #app, so every component just inherits.
+   ============================================================ */
+:root{
+  --bg:#F2EEE3;
+  --fg:#0C0C0C;
+
+  --display:'Archivo','Helvetica Neue',Helvetica,Arial,sans-serif;
+  --utility:'Space Grotesk','Helvetica Neue',Helvetica,Arial,sans-serif;
+  --body:'Inter','Helvetica Neue',Helvetica,Arial,sans-serif;
+
+  --pad:clamp(18px,3.2vw,52px);
+  --gap:clamp(14px,2.1vw,26px);
+
+  --ease:cubic-bezier(.2,.75,.2,1);
+  --t-fast:.22s;
+  --t-mid:.42s;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html,body{height:100%}
+body{
+  margin:0;
+  background:#0C0C0C;
+  color:#F2EEE3;
+  font-family:var(--body);
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+/* ============================================================
+   APP SHELL
+   ============================================================ */
+#app{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  background:var(--bg);
+  color:var(--fg);
+  transition:background var(--t-mid) var(--ease), color var(--t-mid) var(--ease);
+  overflow:hidden;
+}
+
+/* thin progress rule, top of viewport */
+#bar{position:absolute;top:0;left:0;right:0;height:3px;z-index:40;pointer-events:none}
+#bar i{display:block;height:100%;width:0;background:var(--fg);opacity:.9;
+  transition:width var(--t-mid) var(--ease), background var(--t-mid) var(--ease)}
+
+#stage{
+  position:absolute;inset:0;
+  transition:opacity var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+#stage.out{opacity:0;transform:translateY(-14px)}
+#stage.out.back{transform:translateY(14px)}
+
+.screen{display:flex;flex-direction:column;height:100%;padding:var(--pad);gap:var(--gap)}
+
+.top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex:none}
+.top-right{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px);min-width:0}
+
+/* the studio mark — inherits the screen colour */
+.logo{display:block;width:100%;height:auto;fill:currentColor}
+.mark{flex:none;line-height:0}
+.mark.sm{width:clamp(20px,2vw,26px);opacity:.75}
+.mark.md{width:clamp(46px,5vw,64px)}
+.mark.lg{width:clamp(64px,7.5vw,104px)}
+/* Safe vertical centring: `margin:auto 0` centres short content but
+   never clips the top of tall content the way justify-content does. */
+.mid{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+  display:flex;flex-direction:column}
+.mid::-webkit-scrollbar{width:0;height:0}
+.mid.scrolls{
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 46px),transparent);
+          mask-image:linear-gradient(to bottom,#000 calc(100% - 46px),transparent)}
+.inner{margin:auto 0;width:100%;display:flex;flex-direction:column;
+  gap:clamp(16px,2.4vw,32px);padding:clamp(10px,2vw,26px) 0}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none;
+  border-top:1.5px solid currentColor;padding-top:clamp(10px,1.4vw,16px)}
+
+/* ============================================================
+   TYPE SCALE
+   ============================================================ */
+.eyebrow{
+  font-family:var(--utility);font-weight:700;
+  font-size:clamp(10px,1.05vw,13px);
+  letter-spacing:.22em;text-transform:uppercase;margin:0;
+}
+.eyebrow.dim{opacity:.55}
+
+.h-sm{font-family:var(--display);font-weight:500;
+  font-size:clamp(17px,2.1vw,27px);line-height:1.18;letter-spacing:-.015em;margin:0;
+  max-width:26ch;text-wrap:balance}
+.h-lg{font-family:var(--display);font-weight:600;
+  font-size:clamp(26px,4.4vw,62px);line-height:1;letter-spacing:-.035em;margin:0;
+  max-width:19ch;text-wrap:balance}
+.h-xl{font-family:var(--display);font-weight:800;
+  font-size:clamp(34px,7vw,104px);line-height:.9;letter-spacing:-.045em;margin:0;
+  max-width:15ch;text-transform:uppercase;text-wrap:balance}
+.mega{font-family:var(--display);font-weight:800;
+  font-size:clamp(46px,12.5vw,190px);line-height:.82;letter-spacing:-.055em;margin:0;
+  text-transform:uppercase;text-wrap:balance}
+.mega.hero{font-size:clamp(42px,10vw,146px)}
+.note{font-size:clamp(13px,1.25vw,16px);line-height:1.5;margin:0;max-width:52ch;opacity:.72}
+
+.quote{font-family:var(--display);font-weight:500;font-style:italic;
+  font-size:clamp(20px,3.1vw,44px);line-height:1.06;letter-spacing:-.03em;margin:0;
+  max-width:20ch;border-left:4px solid currentColor;padding-left:clamp(14px,1.8vw,26px)}
+
+/* reveal — staggered, fast, and off entirely for reduced motion */
+.rv{opacity:0;transform:translateY(16px);
+  animation:rv .46s var(--ease) forwards;
+  animation-delay:calc(var(--i,0) * 50ms + 40ms)}
+@keyframes rv{to{opacity:1;transform:none}}
+
+@media (prefers-reduced-motion:reduce){
+  .rv{animation:none;opacity:1;transform:none}
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+
+/* ============================================================
+   OPTIONS — lettered list (Q1, Q3, Q7)
+   ============================================================ */
+.opts{display:flex;flex-direction:column;width:100%}
+.opt{
+  display:flex;align-items:flex-start;gap:clamp(12px,1.8vw,26px);
+  width:100%;text-align:left;
+  background:transparent;color:inherit;border:0;border-top:1.5px solid currentColor;
+  font-family:var(--body);font-size:clamp(14px,1.55vw,21px);line-height:1.25;
+  padding:clamp(11px,1.35vw,18px) clamp(8px,1vw,14px);
+  cursor:pointer;position:relative;
+  transition:padding var(--t-fast) var(--ease), background var(--t-fast) ease, color var(--t-fast) ease;
+}
+.opts .opt:last-of-type{border-bottom:1.5px solid currentColor}
+.opt .k{font-family:var(--utility);font-weight:700;font-size:clamp(13px,1.35vw,18px);
+  letter-spacing:.04em;opacity:.55;flex:none;min-width:1.6em;
+  transition:opacity var(--t-fast) ease}
+.opt .txt{flex:1}
+@media (hover:hover){
+  .opt:hover{padding-left:clamp(20px,3vw,44px)}
+  .opt:hover .k{opacity:1}
+}
+.opt[aria-pressed="true"]{background:var(--fg);color:var(--bg);padding-left:clamp(20px,3vw,44px)}
+.opt[aria-pressed="true"] .k{opacity:1}
+
+/* ============================================================
+   CARD GRID — superpowers (Q2) + pressure (Q8)
+   ============================================================ */
+.grid{display:grid;gap:clamp(8px,.9vw,12px);
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(158px,1fr))}
+.card{
+  display:flex;flex-direction:column;gap:clamp(6px,.8vw,12px);
+  text-align:left;background:transparent;color:inherit;
+  border:1.5px solid currentColor;font-family:var(--body);
+  padding:clamp(13px,1.5vw,20px);cursor:pointer;
+  transition:transform var(--t-fast) var(--ease), background var(--t-fast) ease, color var(--t-fast) ease;
+}
+.card .emo{font-size:clamp(24px,2.7vw,38px);line-height:1;
+  transition:transform var(--t-fast) var(--ease)}
+.card .ttl{font-family:var(--display);font-weight:700;letter-spacing:-.02em;
+  font-size:clamp(15px,1.55vw,21px);line-height:1.1}
+.card .sub{font-size:clamp(12px,1.15vw,15px);line-height:1.35;opacity:.72}
+@media (hover:hover){
+  .card:hover{transform:translateY(-5px)}
+  .card:hover .emo{transform:scale(1.16) rotate(-6deg)}
+}
+.card[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.card[aria-pressed="true"] .sub{opacity:.8}
+.card[aria-pressed="true"] .emo{transform:scale(1.12)}
+.card.mini{padding:clamp(10px,1.1vw,14px);gap:6px}
+.card.mini .emo{font-size:clamp(19px,2vw,26px)}
+.card.mini .ttl{font-size:clamp(13px,1.3vw,16px)}
+
+/* ============================================================
+   ARCHETYPE ROWS — Q5
+   ============================================================ */
+.rows{display:flex;flex-direction:column}
+.row{
+  display:flex;align-items:center;gap:clamp(12px,1.8vw,28px);width:100%;text-align:left;
+  background:transparent;color:inherit;border:0;border-top:1.5px solid currentColor;
+  font-family:var(--body);padding:clamp(11px,1.3vw,18px) clamp(8px,1vw,14px);cursor:pointer;
+  transition:padding var(--t-fast) var(--ease), background var(--t-fast) ease, color var(--t-fast) ease;
+}
+.rows .row:last-of-type{border-bottom:1.5px solid currentColor}
+.row .emo{font-size:clamp(22px,2.4vw,34px);line-height:1;flex:none;
+  transition:transform var(--t-fast) var(--ease)}
+.row .ttl{font-family:var(--display);font-weight:800;text-transform:uppercase;
+  letter-spacing:-.02em;font-size:clamp(17px,2.4vw,34px);line-height:1;
+  flex:none;min-width:min(42vw,7.6em)}
+.row .sub{font-size:clamp(12px,1.25vw,17px);line-height:1.3;opacity:.72}
+@media (hover:hover){
+  .row:hover{padding-left:clamp(20px,3vw,44px)}
+  .row:hover .emo{transform:rotate(-10deg) scale(1.14)}
+}
+.row[aria-pressed="true"]{background:var(--fg);color:var(--bg);padding-left:clamp(20px,3vw,44px)}
+.row[aria-pressed="true"] .sub{opacity:.82}
+
+/* ============================================================
+   CHIPS (Q4 resources) + TASK BLOCKS (Q7)
+   ============================================================ */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:9px;border:1.5px solid currentColor;
+  padding:8px 14px;font-family:var(--utility);font-weight:500;
+  font-size:clamp(11px,1.15vw,14px);letter-spacing:.03em}
+.chip .emo{font-size:1.3em;line-height:1}
+
+.tasks{display:grid;gap:clamp(8px,1vw,14px);
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.task{border:1.5px solid currentColor;padding:clamp(12px,1.4vw,18px);
+  display:flex;flex-direction:column;gap:8px;min-height:clamp(94px,12vh,140px)}
+.task .lbl{font-family:var(--display);font-weight:800;text-transform:uppercase;
+  letter-spacing:-.02em;font-size:clamp(20px,2.6vw,36px);line-height:.9}
+.task .cop{font-size:clamp(12px,1.2vw,16px);line-height:1.35}
+.task .cop em{font-style:normal;font-weight:600}
+.task:nth-child(2){background:var(--fg);color:var(--bg)}
+
+/* ============================================================
+   INPUTS
+   ============================================================ */
+.field{display:flex;flex-direction:column;gap:clamp(6px,.7vw,10px)}
+.lab{font-family:var(--utility);font-weight:700;font-size:clamp(10px,1.05vw,13px);
+  letter-spacing:.2em;text-transform:uppercase;opacity:.62}
+.in{
+  width:100%;background:transparent;color:inherit;font-family:var(--body);
+  border:0;border-bottom:2px solid currentColor;
+  font-size:clamp(16px,2vw,28px);padding:9px 2px;outline:none;
+  transition:border-color var(--t-fast) ease, opacity var(--t-fast) ease;
+}
+.in::placeholder{color:currentColor;opacity:.3}
+.in:focus{border-bottom-width:3px}
+textarea.in{border:1.5px solid currentColor;padding:12px 14px;
+  font-size:clamp(14px,1.35vw,18px);line-height:1.4;resize:vertical;min-height:84px}
+textarea.in:focus{border-width:2px}
+
+.big-in{font-family:var(--display);font-weight:600;letter-spacing:-.03em;
+  font-size:clamp(26px,5vw,68px);padding:6px 2px}
+
+.numrow{display:flex;align-items:center;gap:clamp(10px,1.4vw,20px)}
+.numrow .n{font-family:var(--display);font-weight:800;letter-spacing:-.03em;
+  font-size:clamp(22px,3vw,44px);line-height:1;opacity:.4;flex:none}
+.numrow .in{font-size:clamp(17px,2.2vw,32px)}
+
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,2vw,30px);
+  max-width:760px;width:100%}
+.trio.words{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.trio .in{text-align:center}
+
+/* ============================================================
+   EMOJI PICKER — tap to choose, no typing, same on phone/desktop
+   ============================================================ */
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,1.6vw,20px);
+  max-width:460px;width:100%}
+.slot{aspect-ratio:1/1;border:2px solid currentColor;background:transparent;color:inherit;
+  display:grid;place-items:center;padding:0;cursor:default;
+  font-size:clamp(30px,6vw,58px);line-height:1;
+  transition:transform var(--t-fast) var(--ease), background var(--t-fast) ease}
+.slot .idx{font-family:var(--utility);font-weight:700;letter-spacing:.12em;
+  font-size:clamp(11px,1.2vw,14px);opacity:.32}
+.slot.filled{cursor:pointer}
+@media (hover:hover){.slot.filled:hover{transform:scale(.95)}}
+.palette{display:flex;flex-wrap:wrap;gap:clamp(2px,.5vw,6px);max-width:760px}
+.pick{background:transparent;border:0;color:inherit;cursor:pointer;line-height:1;
+  font-size:clamp(23px,2.7vw,32px);padding:7px 8px;
+  transition:transform var(--t-fast) var(--ease), opacity var(--t-fast) ease}
+@media (hover:hover){.pick:hover{transform:scale(1.32)}}
+
+.hid{display:none !important}
+
+/* ============================================================
+   BUTTONS + NAV
+   ============================================================ */
+.btn{
+  display:inline-flex;align-items:center;gap:14px;
+  background:var(--fg);color:var(--bg);border:2px solid var(--fg);
+  font-family:var(--utility);font-weight:700;
+  font-size:clamp(13px,1.4vw,17px);letter-spacing:.14em;text-transform:uppercase;
+  padding:clamp(14px,1.5vw,20px) clamp(22px,2.5vw,34px);cursor:pointer;
+  transition:transform var(--t-fast) var(--ease), background var(--t-fast) ease,
+             color var(--t-fast) ease, letter-spacing var(--t-fast) ease;
+}
+.btn .arw{transition:transform var(--t-fast) var(--ease)}
+@media (hover:hover){
+  .btn:hover{transform:translateY(-3px);letter-spacing:.19em}
+  .btn:hover .arw{transform:translateX(6px)}
+}
+.btn:disabled{opacity:.3;cursor:not-allowed;transform:none;letter-spacing:.14em}
+.btn.ghost{background:transparent;color:var(--fg)}
+@media (hover:hover){.btn.ghost:hover{background:var(--fg);color:var(--bg)}}
+
+.nav{
+  display:inline-flex;align-items:center;gap:10px;background:transparent;border:0;
+  color:inherit;font-family:var(--utility);font-weight:700;
+  font-size:clamp(10px,1.1vw,13px);letter-spacing:.2em;text-transform:uppercase;
+  padding:10px 2px;cursor:pointer;
+  transition:transform var(--t-fast) var(--ease), opacity var(--t-fast) ease;
+}
+.nav:disabled{opacity:.26;cursor:not-allowed;transform:none}
+@media (hover:hover){
+  .nav.next:not(:disabled):hover{transform:translateX(7px)}
+  .nav.back:not(:disabled):hover{transform:translateX(-7px)}
+}
+.hint{font-family:var(--utility);font-weight:500;font-size:clamp(9px,1vw,12px);
+  letter-spacing:.16em;text-transform:uppercase;opacity:.42;text-align:center}
+
+/* visible keyboard focus everywhere */
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.opt:focus-visible,.row:focus-visible{outline-offset:-3px}
+/* fields show focus through their own rule rather than a box */
+.in:focus-visible{outline:none}
+.in:focus{border-bottom-width:4px}
+textarea.in:focus{border-width:2.5px}
+.field:focus-within > .lab{opacity:1}
+
+/* ============================================================
+   FINALE
+   ============================================================ */
+.finale{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:clamp(18px,3vw,40px);text-align:center;padding:var(--pad)}
+.duo{display:flex;flex-wrap:wrap;gap:clamp(14px,3vw,48px);align-items:center;justify-content:center}
+.giant{
+  font-family:var(--display);font-weight:800;text-transform:uppercase;letter-spacing:-.04em;
+  font-size:clamp(38px,8.5vw,124px);line-height:.9;
+  background:transparent;color:var(--fg);border:3px solid var(--fg);
+  padding:clamp(12px,1.6vw,26px) clamp(24px,4vw,60px);cursor:pointer;
+  transition:transform var(--t-fast) var(--ease), background var(--t-fast) ease, color var(--t-fast) ease;
+}
+@media (hover:hover){.giant:hover{background:var(--fg);color:var(--bg);transform:scale(1.04)}}
+#noBtn{will-change:left,top}
+#noBtn.loose{position:fixed;margin:0;z-index:30;
+  transition:left .42s var(--ease), top .42s var(--ease),
+             transform var(--t-fast) var(--ease), background var(--t-fast) ease, color var(--t-fast) ease}
+#taunt{font-family:var(--utility);font-weight:700;font-size:clamp(12px,1.5vw,18px);
+  letter-spacing:.18em;text-transform:uppercase;min-height:1.4em;opacity:0;
+  transition:opacity var(--t-fast) ease}
+#taunt.show{opacity:.85}
+#noBtn.given{animation:given .5s var(--ease)}
+@keyframes given{0%{transform:scale(.86) rotate(-3deg)}60%{transform:scale(1.06)}100%{transform:none}}
+
+/* high five */
+.hifive{position:relative;display:flex;align-items:center;justify-content:center;
+  height:clamp(120px,22vh,220px);width:100%;pointer-events:none}
+.hand{position:absolute;font-size:clamp(52px,11vw,150px);line-height:1}
+.hand.l{animation:slapL .75s var(--ease) forwards}
+.hand.r{animation:slapR .75s var(--ease) forwards}
+@keyframes slapL{0%{transform:translateX(-46vw) rotate(-40deg)}
+  62%{transform:translateX(-.42em) rotate(14deg)}
+  74%{transform:translateX(-.62em) rotate(6deg)}
+  100%{transform:translateX(-.5em) rotate(10deg)}}
+@keyframes slapR{0%{transform:translateX(46vw) rotate(40deg) scaleX(-1)}
+  62%{transform:translateX(.42em) rotate(-14deg) scaleX(-1)}
+  74%{transform:translateX(.62em) rotate(-6deg) scaleX(-1)}
+  100%{transform:translateX(.5em) rotate(-10deg) scaleX(-1)}}
+.spark{position:absolute;width:clamp(28px,4vw,54px);height:3px;background:var(--fg);
+  opacity:0;transform-origin:0 50%;animation:spark .5s var(--ease) .55s forwards}
+@keyframes spark{0%{opacity:1;transform:rotate(var(--a)) translateX(clamp(26px,4vw,50px)) scaleX(.2)}
+  100%{opacity:0;transform:rotate(var(--a)) translateX(clamp(90px,13vw,175px)) scaleX(1)}}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+.confetti i{position:absolute;top:-8vh;width:9px;height:16px;opacity:0;
+  animation:fall linear forwards}
+@keyframes fall{0%{opacity:1;transform:translateY(0) rotate(0)}
+  100%{opacity:.9;transform:translateY(118vh) rotate(680deg)}}
+
+/* admin — deliberately quiet */
+.admin{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center;
+  font-family:var(--utility);font-weight:500;font-size:11px;letter-spacing:.16em;
+  text-transform:uppercase;opacity:.34;transition:opacity var(--t-fast) ease}
+.admin:hover,.admin:focus-within{opacity:.9}
+.admin button{background:transparent;border:0;border-bottom:1px solid currentColor;
+  color:inherit;font:inherit;padding:2px 0;cursor:pointer}
+.admin .sep{opacity:.5}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:720px){
+  .top{gap:10px}
+  .top .eyebrow{letter-spacing:.14em;min-width:0}
+  .top .eyebrow.dim{text-align:right;flex:none;max-width:42%}
+  .row{flex-wrap:wrap;gap:10px}
+  .row .ttl{min-width:0}
+  .row .sub{flex-basis:100%}
+  .quote{padding-left:14px;border-left-width:3px}
+  .foot .hint{display:none}
+  .trio.words{grid-template-columns:1fr}
+  .task:nth-child(2){background:transparent;color:inherit;
+    box-shadow:inset 0 0 0 1.5px currentColor}
+}
+@media (max-height:620px){
+  .inner{gap:clamp(12px,2vw,18px)}
+  .h-xl{font-size:clamp(28px,5.6vw,58px)}
+}
+</style>
+</head>
+<body>
+<!-- ============================================================
+     2. MARKUP — the whole app is one stage that swaps screens
+     ============================================================ -->
+<!-- A+ studio mark, cloned wherever the logo appears.
+     It inherits the screen's text colour via fill="currentColor". -->
+<template id="logoTpl">
+<svg class="logo" viewBox="0 0 1484 1500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A+ Studio"><g transform="translate(0.000000,1500.000000) scale(0.100000,-0.100000)" fill="currentColor" stroke="none"><path d="M10945 14980 c-27-10-93-23-145-29-112-12-230-34-309-57-31-9-87-25-126-36-38-11-90-27-115-36-25-9-63-22-85-28-22-6-65-22-95-34-30-12-73-29-95-37-22-8-47-20-55-28-8-7-29-16-47-20-17-3-37-13-44-21-6-8-19-14-29-14-9 0-29-9-43-20-14-11-32-20-40-20-9 0-19-5-22-10-3-6-34-24-68-41-34-17-69-36-77-43-8-7-44-30-80-50-36-20-85-51-109-69-260-188-406-317-600-528-148-162-219-252-344-444-71-108-75-116-93-150-8-16-28-50-44-75-34-53-120-226-120-241 0-6-6-23-14-37-35-65-106-237-106-257 0-9-7-31-15-48-22-47-79-253-97-347-5-30-16-83-24-118-8-35-19-123-24-195-6-73-14-172-20-222-10-90-16-3662-6-3672 5-5 1107-5 1113 1 2 2 3 774 3 1717-1 1932 0 1934 66 2274 18 93 51 213 69 252 8 17 15 38 15 46 0 9 4 19 10 22 5 3 14 25 21 48 6 23 17 49 25 58 7 8 17 30 20 47 4 18 10 35 15 38 5 2 17 24 28 47 11 23 25 49 30 57 6 8 31 51 56 95 184 319 588 702 891 844 23 11 45 24 48 30 4 6 15 11 25 11 10 0 29 8 42 19 13 10 40 21 60 25 21 4 42 13 49 21 7 8 21 15 32 15 10 0 31 6 46 14 15 8 52 21 82 29 30 9 69 20 85 26 187 64 601 106 805 81 41-6 127-16 190-24 121-15 259-43 350-70 104-32 287-103 315-122 11-8 26-14 33-14 8 0 25-9 39-20 14-11 32-20 39-20 7 0 39-17 71-39 32-21 84-55 115-75 223-144 491-417 653-668 13-21 33-50 43-65 49-71 94-146 107-177 8-19 19-37 24-40 4-3 11-23 15-44 3-22 12-45 20-51 7-6 16-29 20-50 3-21 13-44 21-51 8-7 15-21 15-32 0-11 8-40 19-66 48-120 89-304 102-462 15-167 5-590-14-645-8-22-18-65-22-95-10-78-43-192-115-393-10-27-22-53-29-60-6-6-11-18-11-27 0-34-115-241-212-383-196-285-529-586-798-722-30-15-62-33-71-41-8-8-22-14-30-14-8 0-28-8-45-19-17-10-41-22-55-26-13-4-30-12-38-19-8-6-32-16-55-23-47-13-125-39-176-58-46-17-180-51-255-64-33-6-81-15-106-20-93-20-526-30-929-23-223 4-413 4-422-1-23-10-28-1092-5-1098 6-2 271-4 587-3 649 0 732 5 1110 68 47 8 114 22 150 31 36 9 101 25 145 36 44 12 100 28 125 37 25 9 63 22 85 28 65 20 145 49 225 84 106 45 113 49 130 60 8 5 26 14 40 20 14 5 32 14 40 19 8 5 26 14 40 20 14 6 37 19 52 29 14 9 57 35 94 56 60 34 160 100 257 169 195 137 511 430 645 597 142 178 152 191 222 296 8 12 33 52 55 89 22 37 50 83 62 103 34 56 61 104 74 132 6 14 15 32 20 40 5 8 14 26 20 40 6 14 17 36 24 50 7 14 15 38 19 54 4 16 16 41 27 54 10 14 19 33 19 43 0 10 9 38 19 61 27 58 55 138 81 228 12 41 30 103 41 138 10 34 19 70 19 79 0 9 9 56 19 103 125 561 86 1239-107 1835-25 77-51 147-59 156-7 8-13 23-13 33 0 9-12 43-26 74-24 53-36 81-63 142-6 14-15 32-19 40-5 8-15 27-23 42-53 102-164 279-266 428-132 192-507 577-702 722-88 66-349 238-360 238-6 0-25 9-41 20-17 11-43 29-60 40-16 11-34 20-41 20-6 0-22 9-36 20-14 11-34 20-43 20-10 0-23 7-30 15-7 8-27 17-46 21-18 3-38 12-44 19-6 8-26 17-43 20-18 4-39 13-47 20-15 12-78 36-160 60-25 7-58 20-75 29-16 9-39 16-49 16-11 0-47 8-80 19-122 38-216 61-248 61-18 0-53 6-78 14-26 8-91 17-145 20-130 8-254 26-261 37-11 19-574 8-629-11z M3245 14960 c-176-8-443-42-519-65-27-8-58-15-70-15-41 0-404-115-458-145-14-8-35-15-46-15-10 0-31-9-45-20-14-11-30-20-37-20-6 0-28-9-48-19-20-11-48-24-62-30-14-6-32-15-40-20-8-5-26-14-40-20-14-7-42-22-62-34-21-12-66-37-100-56-289-154-736-539-951-817-21-27-61-78-89-114-28-36-62-83-77-104-14-22-34-51-43-65-10-14-23-37-30-51-7-14-30-50-50-80-21-30-38-63-38-72 0-9-5-20-10-23-10-6-110-206-110-220 0-4-9-18-20-32-11-14-20-35-20-47 0-11-9-34-20-51-11-16-20-38-20-48 0-9-9-34-20-54-11-21-20-47-20-58 0-12-5-26-11-32-9-9-19-42-59-193-7-25-20-74-30-110-25-91-49-230-61-357-5-61-16-117-24-130-23-34-22-633 0-667 10-15 19-67 26-142 5-66 16-145 24-177 8-32 15-67 15-78 0-11 9-54 21-97 11-42 30-111 41-152 11-41 28-97 38-125 10-27 21-64 25-82 3-17 13-37 21-44 8-6 14-23 14-37 0-13 9-39 19-56 10-17 22-45 26-63 3-17 12-37 20-43 8-6 17-24 20-40 3-16 12-34 20-40 8-6 17-24 20-40 3-16 12-34 20-40 8-6 17-24 20-40 3-16 13-34 21-41 8-6 14-19 14-28 0-9 17-41 38-71 21-30 41-62 45-70 87-184 462-617 700-810 38-30 87-71 110-90 23-20 53-43 67-53 14-9 45-31 70-49 113-80 238-160 320-202 30-16 62-33 70-37 8-5 26-14 40-20 14-6 32-15 40-20 8-5 26-14 40-20 14-6 32-15 40-20 18-11 49-25 110-49 40-17 81-32 200-75 65-24 166-55 210-65 25-5 74-16 110-25 36-9 92-22 125-30 34-8 101-19 150-25 50-6 108-15 130-20 57-14 421-31 615-28 91 1 319 2 507 3 188 0 344 3 348 7 13 12 6 1071-6 1079-6 3-237 4-513 2-501-5-543-4-821 31-173 22-449 94-560 146-22 10-67 29-100 42-33 12-71 30-84 40-13 10-30 18-37 18-14 0-24 6-204 123-276 178-525 425-694 687-16 25-37 57-48 72-10 15-18 31-18 36 0 5-8 20-19 33-10 13-22 35-26 49-4 14-13 32-20 40-7 8-16 26-20 40-4 14-13 32-19 40-7 8-22 42-35 75-12 33-31 79-42 103-10 23-19 50-19 59 0 9-8 41-19 72-27 82-53 188-62 256-4 33-15 110-23 170-18 125-21 368-6 465 6 36 17 112 25 170 15 108 52 258 73 297 7 12 12 30 12 40 1 10 9 36 20 58 11 22 19 48 20 57 0 9 4 19 10 23 5 3 14 20 19 38 19 65 64 163 97 213 19 28 34 54 34 57 0 3 15 27 33 52 17 26 37 54 42 63 121 199 405 499 602 637 24 17 60 42 80 58 21 15 52 34 68 42 17 8 44 24 60 35 17 11 49 29 72 40 23 11 45 25 48 30 3 6 13 10 22 10 9 0 57 17 107 38 118 50 180 71 241 84 27 5 58 14 69 20 10 6 46 14 80 19 34 4 95 16 136 25 207 49 767 23 1000-47 36-11 72-19 80-19 8 0 27-6 42-14 15-8 42-17 60-21 18-4 40-13 48-20 8-7 31-15 51-19 21-4 42-13 49-21 7-8 27-17 46-21 19-3 37-10 40-15 2-5 24-17 47-28 23-11 50-25 60-31 9-5 25-14 35-20 54-30 130-75 152-92 273-204 448-376 585-573 107-155 152-226 170-269 8-19 19-37 24-40 5-4 12-19 16-35 3-16 13-35 21-42 8-6 14-20 14-31 0-10 8-33 17-51 54-102 120-337 160-567 17-98 18-224 21-1950 1-1180 6-1848 12-1854 12-12 1100-15 1107-3 22 36 6 3772-17 3902-6 33-15 96-20 140-10 86-31 183-61 283-10 34-19 70-19 80-1 9-8 35-16 57-8 22-21 60-28 85-8 25-23 68-34 95-11 28-34 86-52 130-34 88-45 112-59 135-5 8-14 26-20 40-6 14-15 32-20 40-5 8-14 26-20 40-6 14-15 32-20 40-5 8-14 26-20 40-6 14-20 39-31 55-11 17-25 41-32 55-140 289-666 869-962 1060-30 20-164 108-195 129-14 9-47 29-75 45-28 15-62 37-75 47-13 11-30 19-38 19-8 0-26 9-40 20-14 11-32 20-40 20-8 0-26 9-40 20-14 11-32 20-40 20-8 0-26 9-40 20-14 11-34 20-43 20-10 0-49 16-88 34-38 19-82 38-98 41-16 4-49 14-74 24-62 25-159 55-260 81-47 12-107 28-135 35-55 15-203 42-305 55-98 13-514 19-695 10z M3430 6993 c-109-4-400-33-485-49-44-8-112-19-152-25-39-5-90-16-114-24-23-8-51-15-62-15-21 0-126-30-207-58-25-9-63-22-85-28-64-20-157-53-169-62-6-4-38-18-71-31-66-25-93-36-115-50-8-5-26-14-40-20-14-6-32-15-40-20-8-5-26-14-40-20-14-6-38-20-55-31-16-11-44-27-61-35-149-69-551-383-750-587-205-209-422-492-518-678-16-30-37-66-47-79-11-13-19-30-19-38 0-8-9-26-20-40-11-14-20-32-20-40 0-8-9-26-20-40-11-14-20-31-20-38 0-7-18-53-40-103-22-49-40-97-40-105 0-9-4-19-10-22-5-3-14-25-20-48-6-23-17-58-25-77-7-19-25-75-39-125-65-234-90-359-106-530-6-62-17-119-25-132-23-34-22-633 0-667 10-15 19-66 25-139 5-63 14-125 18-138 5-13 12-48 16-77 8-62 60-271 74-298 5-11 12-38 16-61 3-24 12-57 20-75 40-94 55-136 61-163 4-16 12-36 18-44 11-13 18-28 52-121 9-25 23-52 30-60 7-8 16-27 20-42 4-15 13-32 21-39 8-6 14-19 14-28 0-9 17-41 38-71 20-30 43-66 50-80 125-249 487-667 798-923 124-101 283-217 299-217 3 0 27-16 54-35 27-19 65-41 83-49 18-8 65-33 103-56 39-22 81-45 95-51 14-6 32-15 40-20 8-5 26-14 40-20 14-6 39-17 55-24 17-8 41-17 55-20 14-4 32-13 40-20 8-7 31-18 50-23 35-11 219-73 275-93 17-6 57-17 90-24 33-7 87-20 120-28 108-28 218-47 340-57 66-6 156-15 200-21 205-28 675-8 860 36 33 8 91 20 129 25 38 6 74 13 79 17 5 3 48 15 95 28 127 33 185 51 292 91 19 7 67 25 105 39 72 27 99 38 125 53 8 5 38 19 65 32 28 12 61 28 75 36 14 7 57 29 95 49 39 20 84 45 100 55 17 11 48 29 70 40 178 89 570 418 765 644 162 186 360 450 360 479 0 4 18 33 40 64 22 32 40 66 40 75 0 9 4 20 10 23 12 7 96 162 105 195 4 14 13 32 20 40 8 8 17 29 21 45 4 17 15 41 26 54 10 13 18 32 18 42 0 10 9 38 19 61 40 89 77 197 96 278 7 30 20 77 29 103 9 26 16 58 16 70 0 12 9 56 20 97 11 41 20 93 20 115 0 22 7 67 16 100 25 103 32 594 28 2130-2 803 0 1537 4 1630 5 94 5 174 2 178-4 5-259 8-566 8 l-559 0-5-1863 c-4-1342-9-1874-17-1903-6-22-14-71-18-110-8-97-95-418-116-430-5-4-9-15-9-26 0-17-18-58-52-119-4-8-13-26-19-40-6-14-15-32-20-40-5-8-14-26-20-40-6-14-15-32-20-40-5-8-15-26-22-40-12-24-131-205-172-261-172-234-492-505-760-643-16-9-37-20-45-25-29-18-101-51-112-51-6 0-29-8-52-19-50-23-142-57-176-66-14-3-41-12-60-19-167-64-603-110-810-87-267 30-337 40-363 50-15 6-51 15-80 21-78 14-191 47-226 64-16 9-39 16-49 16-11 0-25 6-31 14-6 7-27 16-46 19-20 3-47 15-62 26-14 12-32 21-40 21-8 0-26 9-40 20-14 11-32 20-39 20-8 0-36 15-62 34-27 18-57 36-69 40-11 4-28 15-38 26-10 11-22 20-27 20-61 0-487 423-603 598-13 20-37 55-53 77-15 22-31 47-35 55-4 8-21 35-37 60-16 25-34 56-40 70-6 13-16 31-23 38-6 8-17 28-23 46-6 17-26 67-43 111-62 156-68 170-85 220-10 28-22 69-27 93-5 24-15 64-23 90-43 135-70 562-46 712 7 41 18 118 25 170 12 94 28 163 66 290 11 36 19 71 19 77 0 12 11 37 61 149 11 23 19 47 19 53 0 10 14 41 51 111 5 8 22 42 40 75 17 32 39 70 50 83 10 14 19 30 19 37 0 6 9 20 20 30 11 10 20 22 20 27 0 5 19 34 43 64 23 30 51 68 62 82 151 204 492 498 685 590 14 7 43 23 65 37 22 13 51 29 65 35 14 6 41 18 60 27 101 46 168 72 275 107 86 28 198 58 250 66 28 5 84 15 125 24 116 24 463 35 936 29 274-4 433-2 437 4 8 12 12 1081 5 1088-5 6-971 12-1098 8z M7852 6960 c-16-36 4-3689 21-3845 25-238 109-625 154-710 6-11 13-36 17-56 4-21 13-42 20-48 7-6 16-29 20-50 3-21 12-44 20-50 7-6 16-29 20-50 3-21 12-44 20-50 8-7 18-25 21-41 3-16 12-34 20-40 8-6 17-24 20-40 3-16 12-34 20-40 8-6 17-25 20-41 4-16 11-31 16-35 5-3 16-20 24-37 85-182 390-594 589-793 105-104 376-327 475-389 14-9 37-24 130-88 14-9 40-24 56-33 64-34 95-52 108-63 21-17 107-61 119-61 6 0 19-6 27-14 9-8 52-29 96-47 44-17 89-38 100-45 11-8 28-14 38-14 10 0 31-7 45-15 28-15 85-37 162-60 25-8 63-21 85-29 22-8 49-15 59-16 11 0 47-8 80-19 117-36 283-70 446-92 174-22 805-9 950 21 25 5 63 9 84 10 50 0 313 60 426 96 25 8 65 21 90 29 80 24 153 52 224 84 38 17 74 31 81 31 7 0 23 8 36 19 13 10 35 22 49 26 14 4 32 13 40 20 8 7 26 16 40 20 14 4 32 13 40 20 8 7 26 16 40 20 14 4 48 22 75 40 28 18 73 45 100 61 245 140 628 473 848 739 72 87 177 223 177 229 0 3 15 26 33 52 48 69 65 96 79 124 7 14 30 50 50 80 21 30 38 61 38 68 0 8 9 25 20 39 11 14 20 32 20 40 0 8 9 26 20 40 11 14 20 34 20 43 0 10 6 23 14 29 8 7 17 24 20 39 4 15 16 47 28 72 39 81 54 123 93 250 8 25 21 65 29 90 50 158 83 298 96 405 6 44 15 96 20 115 31 108 31 850 0 996-6 27-17 90-25 139-8 50-19 110-25 135-41 165-53 210-66 250-8 25-21 65-28 90-23 74-97 264-107 275-5 5-9 16-9 26 0 9-9 28-20 42-11 14-20 30-20 35 0 12-43 100-81 167-16 28-33 61-39 74-18 40-197 312-247 375-101 128-164 197-314 346-91 91-179 175-195 188-102 80-182 144-204 160-53 41-257 175-305 201-27 15-66 37-85 49-19 12-69 38-110 58-41 20-91 45-111 55-20 10-43 19-51 19-8 0-19 5-25 11-12 12-87 41-163 64-25 7-58 20-75 29-16 9-37 16-45 16-8 0-42 9-75 20-100 32-208 60-236 60-15 0-45 7-68 14-22 8-69 18-103 21-35 4-92 13-128 20-116 25-404 35-935 34-286 0-532 2-548 6-59 15-57 33-57-551 0-388 3-535 11-540 7-4 260-6 563-5 320 1 582-3 626-9 293-39 353-50 495-92 133-39 317-111 385-150 16-9 46-23 70-32 8-4 33-17 55-31 22-13 51-30 65-37 215-110 566-437 713-663 15-22 40-60 57-85 61-90 78-118 85-141 4-13 13-31 20-39 7-8 16-26 20-40 4-14 13-32 20-40 8-8 16-27 20-42 4-15 13-32 21-39 8-6 14-21 14-33 0-11 7-34 16-51 29-56 90-263 119-405 57-282 44-771-26-1010-6-19-17-57-24-85-7-27-23-75-35-105-13-30-30-75-40-100-40-106-92-222-112-249-10-13-18-27-18-32 0-7-49-85-122-192-202-297-566-636-795-739-23-10-45-22-47-27-3-5-18-12-33-16-16-3-35-12-43-20-8-7-26-16-40-20-14-4-32-13-40-20-8-7-26-15-40-18-14-3-70-21-125-40-134-46-249-77-282-77-16 0-53-7-83-15-129-35-679-45-794-14-21 6-71 16-110 24-98 18-232 54-264 71-15 8-35 14-45 14-9 0-34 9-54 20-21 11-43 20-50 20-12 0-81 31-113 51-8 5-26 14-40 20-14 6-32 15-40 20-8 5-31 17-50 25-38 18-200 123-265 172-191 145-284 238-480 479-38 47-116 165-126 190-4 12-24 45-44 72-19 28-35 57-35 65 0 7-9 25-20 39-11 14-20 30-20 35 0 11-43 112-66 154-8 14-14 33-14 43 0 9-7 30-16 48-9 17-23 56-30 87-7 30-17 73-23 95-80 307-82 342-81 2319 0 946-3 1723-8 1728-17 17-1103 15-1110-2z"/></g></svg>
+</template>
+
+<div id="app">
+  <div id="bar" aria-hidden="true"><i></i></div>
+  <main id="stage" role="main" aria-live="polite"></main>
+</div>
+
+<script>
+/* ============================================================
+   3. CONFIG — where the answers go
+   ------------------------------------------------------------
+   ⚠️  ONE THING TO SET UP:  paste your Google Apps Script web-app
+   URL into SHEETS_URL below and every submission lands in your
+   Google Sheet. Until you do, answers are saved in each person's
+   own browser only — a static HTML page cannot collect responses
+   centrally on its own.
+
+   Answers are ALWAYS saved locally first, so a network problem
+   can never lose someone's Friday Five. Anything that failed to
+   reach the sheet is retried the next time the page opens.
+
+   Setup (5 minutes, see friday-five-google-sheet.gs):
+     1. Make a Google Sheet.
+     2. Extensions → Apps Script, paste in the .gs file, Save.
+     3. Deploy → New deployment → Web app
+          Execute as:      Me
+          Who has access:  Anyone
+     4. Copy the /exec URL it gives you into SHEETS_URL.
+   ============================================================ */
+const FF_CONFIG = {
+  week: 'WEEK 01',
+  studio: 'A+',
+
+  // 👉 PASTE YOUR WEB APP URL HERE — it ends in /exec
+  SHEETS_URL: '',   // e.g. 'https://script.google.com/macros/s/AKfy…/exec'
+
+  /* ---- other backends (optional) --------------------------
+     Leave MODE as 'auto' to use SHEETS_URL when it is filled in.
+     Set MODE to 'endpoint' instead to POST somewhere else:
+       Supabase   https://<project>.supabase.co/rest/v1/friday_five
+       Firebase   https://<project>.cloudfunctions.net/fridayFive
+       Airtable   https://api.airtable.com/v0/<baseId>/Friday%20Five
+     --------------------------------------------------------- */
+  MODE: 'auto',     // 'auto' | 'sheets' | 'endpoint' | 'local'
+  ENDPOINT: null,
+
+  // Extra headers a non-Sheets backend needs (Supabase apikey, Airtable token…).
+  // NOTE: anything here is visible to anyone who opens the page. Use a
+  // write-only key or a small proxy, never an admin key.
+  HEADERS: {}
+};
+
+/* ============================================================
+   4. QUESTION DATA
+   ------------------------------------------------------------
+   All copy lives here. Each screen is a list of blocks:
+     lines   – display type, revealed in sequence
+     quote   – a pull quote
+     chips   – decorative labels (resources)
+     tasks   – the three competing task blocks
+     choices – selectable options (letter / card / row style)
+     inputs  – a set of short fields (numbered / words / emoji)
+     text    – one short or long text answer
+   `after:'someKey'` hides a block until that key has an answer.
+   ============================================================ */
+
+/* One dominant colour per screen. Type flips black/white for contrast. */
+const THEMES = {
+  cream : {bg:'#F2EEE3', fg:'#0C0C0C'},
+  cobalt: {bg:'#1B36F5', fg:'#FFFFFF'},
+  acid  : {bg:'#E2FF3D', fg:'#0C0C0C'},
+  red   : {bg:'#E01B0C', fg:'#FFFFFF'},
+  navy  : {bg:'#0B1734', fg:'#F2EEE3'},
+  green : {bg:'#0FD07A', fg:'#0C0C0C'},
+  lilac : {bg:'#C7B4FF', fg:'#0C0C0C'},
+  orange: {bg:'#FF6A17', fg:'#0C0C0C'},
+  black : {bg:'#0C0C0C', fg:'#FAFAF9'},
+  paper : {bg:'#FAFAF9', fg:'#0C0C0C'}
+};
+
+const PRESSURE_OPTIONS = [
+  {id:'quiet',   emo:'🤫', ttl:'I go quiet.',          sub:'I try to solve everything myself.'},
+  {id:'ask',     emo:'🙋', ttl:'I ask questions.',     sub:'Lots of them.'},
+  {id:'fast',    emo:'⚡', ttl:'I go faster.',          sub:'I just want to get it done.'},
+  {id:'plan',    emo:'📝', ttl:'I make a plan.',       sub:'I stop, organise and prioritise.'},
+  {id:'flood',   emo:'😵', ttl:'I get overwhelmed.',   sub:'But I usually recover.'},
+  {id:'talk',    emo:'🤝', ttl:'I communicate more.',  sub:'I want everyone to know what’s happening.'}
+];
+
+const QUESTIONS = [
+  /* ---------- 01 ---------- */
+  {
+    id:'q1', eyebrow:'STUCK MODE', theme:'cobalt',
+    blocks:[
+      {type:'lines', items:[
+        {t:"You’ve been stuck on the same problem for 30 minutes.", s:'h-lg'},
+        {t:"What’s your next move?", s:'h-xl'}
+      ]},
+      {type:'choices', key:'q1_option', style:'letter', required:true, options:[
+        {id:'A', label:'Keep trying — I really want to figure it out myself.'},
+        {id:'B', label:'Ask someone immediately before I waste more time.'},
+        {id:'C', label:'Google it / ask Claude or ChatGPT / try another method first.'},
+        {id:'D', label:'Message someone with what I’ve tried and explain exactly where I’m stuck.'},
+        {id:'E', label:'Move to another task and come back later.'}
+      ]},
+      {type:'text', key:'q1_why', after:'q1_option', label:'Why?',
+       placeholder:'Optional. One line is plenty.', rows:2}
+    ]
+  },
+
+  /* ---------- 02 ---------- */
+  {
+    id:'q2', eyebrow:'PICK YOUR SUPERPOWER', theme:'acid',
+    blocks:[
+      {type:'lines', items:[
+        {t:'You wake up tomorrow AMAZING at one thing.', s:'h-lg'},
+        {t:'What are you choosing?', s:'h-xl'}
+      ]},
+      {type:'choices', key:'q2_option', style:'card', required:true,
+       otherId:'other', otherKey:'q2_other', otherLabel:'Tell us',
+       otherPlaceholder:'The thing you would wake up amazing at',
+       options:[
+        {id:'graphic', emo:'🎨', ttl:'Graphic Design'},
+        {id:'video',   emo:'🎬', ttl:'Video & Motion'},
+        {id:'3d',      emo:'🏢', ttl:'3D & Architecture'},
+        {id:'ai',      emo:'🤖', ttl:'AI & Automation'},
+        {id:'social',  emo:'📱', ttl:'Social Media & Content'},
+        {id:'comms',   emo:'🧠', ttl:'Communication & Project Management'},
+        {id:'other',   emo:'✨', ttl:'Something else'}
+      ]},
+      {type:'text', key:'q2_why', after:'q2_option', label:'Why this one?',
+       placeholder:'Optional.', rows:2}
+    ]
+  },
+
+  /* ---------- 03 ---------- */
+  {
+    id:'q3', eyebrow:'RED ALERT', theme:'red',
+    blocks:[
+      {type:'lines', items:[
+        {t:'Something is wrong with your file.', s:'h-xl'},
+        {t:'The deadline is today. Nobody else knows yet.', s:'h-sm', d:4}
+      ]},
+      {type:'lines', items:[{t:'When do you tell someone?', s:'h-lg', d:6}]},
+      {type:'choices', key:'q3_option', style:'letter', required:true, options:[
+        {id:'A', label:'Almost immediately.'},
+        {id:'B', label:'After trying a few solutions myself.'},
+        {id:'C', label:'After 30–60 minutes.'},
+        {id:'D', label:'Only when I know I definitely can’t solve it.'},
+        {id:'E', label:'When someone asks me for an update. 😬'}
+      ]},
+      {type:'text', key:'q3_why', after:'q3_option', label:"What’s going through your head?",
+       placeholder:'Optional. Be honest, nobody is scoring this.', rows:2}
+    ]
+  },
+
+  /* ---------- 04 ---------- */
+  {
+    id:'q4', eyebrow:'GHOST MODE 👻', theme:'navy',
+    blocks:[
+      {type:'lines', items:[
+        {t:"Your manager gives you something you’ve NEVER done before…", s:'h-lg'},
+        {t:'…and disappears into meetings for 2 hours.', s:'h-xl', d:9}
+      ]},
+      {type:'chips', label:'What you have', d:13, items:[
+        {emo:'💻', label:'Google'},
+        {emo:'🤖', label:'Claude / ChatGPT'},
+        {emo:'👩‍💻', label:'Teammates'},
+        {emo:'📚', label:'Tutorials'},
+        {emo:'🧠', label:'Yourself'}
+      ]},
+      {type:'lines', items:[{t:'What are your first THREE moves?', s:'h-lg', d:15}]},
+      {type:'inputs', layout:'numbered', required:true,
+       keys:['q4_move1','q4_move2','q4_move3'],
+       placeholders:['First thing I do…','Then…','Then…']}
+    ]
+  },
+
+  /* ---------- 05 ---------- */
+  {
+    id:'q5', eyebrow:'CHOOSE YOUR FRIDAY', theme:'green',
+    blocks:[
+      {type:'lines', items:[
+        {t:'No meetings. No interruptions. You choose your work all day.', s:'h-lg'},
+        {t:'Who are you?', s:'h-xl'}
+      ]},
+      {type:'choices', key:'q5_style', style:'row', required:true, options:[
+        {id:'creator',   emo:'🎨', ttl:'The Creator',   sub:'Give me a blank page. I want to make something new.'},
+        {id:'builder',   emo:'🔧', ttl:'The Builder',   sub:"Give me a goal. I’ll figure out how to make it happen."},
+        {id:'polisher',  emo:'✨', ttl:'The Polisher',  sub:'Give me something existing. I want to make it much better.'},
+        {id:'organiser', emo:'📋', ttl:'The Organiser', sub:"Give me a mess. I’ll sort it out."},
+        {id:'explorer',  emo:'🚀', ttl:'The Explorer',  sub:"Give me something I’ve never done before."}
+      ]},
+      {type:'text', key:'q5_why', after:'q5_style', label:'Why does this sound like you?',
+       placeholder:'Optional.', rows:2}
+    ]
+  },
+
+  /* ---------- 06 ---------- */
+  {
+    id:'q6', eyebrow:'PLOT TWIST', theme:'lilac',
+    blocks:[
+      {type:'lines', items:[
+        {t:'You spend 3 hours on a design.', s:'h-lg'},
+        {t:'You love it.', s:'h-xl', d:7},
+        {t:'Your manager says:', s:'h-sm', d:12}
+      ]},
+      {type:'quote', d:14,
+       t:"Hmm… this isn’t really what I had in mind. Can we try something completely different?"},
+      {type:'lines', items:[{t:'Your honest first reaction — in THREE words.', s:'h-lg', d:17}]},
+      {type:'inputs', layout:'words', required:true,
+       keys:['q6_word1','q6_word2','q6_word3'],
+       placeholders:['word one','word two','word three']},
+      {type:'text', key:'q6_next', label:'Okay. What do you actually do next?',
+       placeholder:'Optional.', rows:3}
+    ]
+  },
+
+  /* ---------- 07 ---------- */
+  {
+    id:'q7', eyebrow:'BOSS BATTLE 🔥', theme:'orange',
+    blocks:[
+      {type:'tasks', items:[
+        {lbl:'Task A', cop:'Due at 12:00.<br><em>Only 15 minutes left to finish.</em>'},
+        {lbl:'Task B', cop:'The boss suddenly says:<br><em>“This is urgent.”</em>'},
+        {lbl:'Task C', cop:'Your teammate is waiting for your file before they can continue.'}
+      ]},
+      {type:'lines', items:[
+        {t:"And yes… you’re hungry. 🍜", s:'h-sm', d:6},
+        {t:"What’s your move?", s:'h-xl', d:8}
+      ]},
+      {type:'choices', key:'q7_option', style:'letter', required:true,
+       otherId:'E', otherKey:'q7_other', otherLabel:'Your better plan',
+       otherPlaceholder:'Go on then…',
+       options:[
+        {id:'A', label:"Finish Task A — it’s almost done."},
+        {id:'B', label:"Drop everything and do the boss’s task."},
+        {id:'C', label:"Help the teammate first because I’m blocking them."},
+        {id:'D', label:'Ask which task should take priority.'},
+        {id:'E', label:'I have a better plan…'}
+      ]},
+      {type:'text', key:'q7_why', after:'q7_option', label:'Why?', placeholder:'Optional.', rows:2}
+    ]
+  },
+
+  /* ---------- 08 ---------- */
+  {
+    id:'q8', eyebrow:'BE HONEST 👀', theme:'black',
+    blocks:[
+      {type:'lines', items:[
+        {t:'When pressure goes UP,', s:'h-lg'},
+        {t:'what happens to you?', s:'h-xl'}
+      ]},
+      {type:'choices', key:'q8_pressure', style:'card', required:true, options:PRESSURE_OPTIONS},
+      {type:'lines', items:[{t:'Which one would you like to get BETTER at?', s:'h-lg'}]},
+      {type:'choices', key:'q8_improve', style:'mini', required:true, options:PRESSURE_OPTIONS}
+    ]
+  },
+
+  /* ---------- 09 ---------- */
+  {
+    id:'q9', eyebrow:'ALMOST THERE', theme:'paper',
+    blocks:[
+      {type:'lines', items:[
+        {t:'Your first week at A+', s:'h-lg'},
+        {t:'in THREE emojis.', s:'h-xl'}
+      ]},
+      /* Tapped, never typed — an emoji keyboard is a different animal
+         on a phone than on a laptop, so nobody has to find one. */
+      {type:'emojipick', required:true, label:'Tap three. Tap one you picked to clear it.',
+       keys:['q9_emoji1','q9_emoji2','q9_emoji3'],
+       palette:['🔥','🫠','🚀','😅','🎨','📐','🧠','☕','💛','😵‍💫','🖥️','✏️',
+                '🙌','⚡','🌀','🍜','👀','💡','🛠️','🎧','🌱','🥲','🏁','🤝']},
+      {type:'text', key:'q9_story', label:'Tell us the story.',
+       placeholder:'Optional.', rows:3},
+      {type:'text', key:'q9_goal', label:'Complete the sentence: next week, I want to be better at…',
+       placeholder:'Next week, I want to be better at…', rows:2}
+    ]
+  }
+];
+
+const TAUNTS = [
+  'Nice try.',
+  'Are you sure? 👀',
+  'Think again.',
+  'Wrong direction →',
+  'Not today.',
+  'Catch me if you can.',
+  'Almost had me.',
+  'Okay, last chance…'
+];
+
+/* ============================================================
+   5. STATE + PERSISTENCE
+   ------------------------------------------------------------
+   Everything the person types lives in state.answers, keyed by
+   the `key` names in QUESTIONS. Autosaved to localStorage on
+   every keystroke (debounced) so a refresh never loses work.
+   ============================================================ */
+const STORE_KEY = 'fridayFive.progress.v1';
+const SUBS_KEY  = 'fridayFive.submissions.v1';
+const TOTAL_Q   = QUESTIONS.length;          // 9 — the finale does not count
+
+let state = {
+  name: '',
+  screen: 0,          // 0 = welcome, 1…9 = questions, 10 = finale
+  answers: {},
+  startedAt: null,
+  completedAt: null
+};
+
+let saveTimer = null;
+function save(now){
+  clearTimeout(saveTimer);
+  const write = () => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+    catch(e){ /* private mode / storage full — the session still works */ }
+  };
+  if (now) write(); else saveTimer = setTimeout(write, 220);
+}
+
+function loadProgress(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return null;
+    const parsed = JSON.parse(raw);
+    if(parsed && typeof parsed === 'object' && parsed.answers) return parsed;
+  } catch(e){}
+  return null;
+}
+
+function clearProgress(){
+  try { localStorage.removeItem(STORE_KEY); } catch(e){}
+}
+
+const val = k => (state.answers[k] || '').toString();
+const setVal = (k,v) => { state.answers[k] = v; save(); };
+
+/* ============================================================
+   6. RENDER
+   ============================================================ */
+const app   = document.getElementById('app');
+const stage = document.getElementById('stage');
+const barFill = document.querySelector('#bar i');
+
+/** tiny DOM helper */
+function el(tag, cls, html){
+  const n = document.createElement(tag);
+  if(cls) n.className = cls;
+  if(html != null) n.innerHTML = html;
+  return n;
+}
+/** escape user text before it goes near innerHTML */
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+const pad2 = n => String(n).padStart(2,'0');
+
+function applyTheme(nameKey){
+  const t = THEMES[nameKey] || THEMES.cream;
+  app.style.setProperty('--bg', t.bg);
+  app.style.setProperty('--fg', t.fg);
+  document.body.style.background = t.bg;
+}
+
+function setProgress(qIndex){        // 0 = none, 1…9, 10 = complete
+  const pct = Math.max(0, Math.min(1, qIndex / TOTAL_Q)) * 100;
+  barFill.style.width = pct + '%';
+}
+
+/** the studio mark, at one of three sizes: 'sm' | 'md' | 'lg' */
+function logoNode(size){
+  const tpl = document.getElementById('logoTpl');
+  const wrap = el('span','mark ' + (size || 'sm'));
+  if(tpl) wrap.appendChild(tpl.content.cloneNode(true));
+  return wrap;
+}
+
+/* When a screen is taller than the viewport, fade its bottom edge so
+   it's obvious there is more below. Re-checked on scroll and resize. */
+function markScroll(){
+  const mid = stage.querySelector('.mid');
+  if(!mid) return;
+  const more = mid.scrollHeight - mid.clientHeight - mid.scrollTop > 8;
+  mid.classList.toggle('scrolls', more);
+}
+window.addEventListener('resize', markScroll);
+
+/* ---- shared screen frame ------------------------------------ */
+function frame({eyebrowLeft, eyebrowRight, body, foot}){
+  const s = el('div','screen');
+  const top = el('div','top');
+  top.appendChild(el('p','eyebrow rv', eyebrowLeft || ''));
+  const right = el('div','top-right rv');
+  right.appendChild(el('p','eyebrow dim', eyebrowRight || ''));
+  right.appendChild(logoNode('sm'));
+  top.appendChild(right);
+  const mid = el('div','mid');
+  const inner = el('div','inner');
+  body.forEach(n => inner.appendChild(n));
+  mid.appendChild(inner);
+  mid.addEventListener('scroll', markScroll, {passive:true});
+  s.appendChild(top);
+  s.appendChild(mid);
+  if(foot) s.appendChild(foot);
+  return s;
+}
+
+/* ============================================================
+   BLOCK RENDERERS
+   Each returns a DOM node and wires its own events.
+   `step` is a shared counter so reveals stagger down the page.
+   ============================================================ */
+function renderBlock(block, step, onChange){
+  const delay = d => { step.i = (block.d != null) ? block.d : step.i; return step.i++; };
+
+  switch(block.type){
+
+    /* ---- display type ---- */
+    case 'lines': {
+      const wrap = el('div','field');
+      wrap.style.gap = 'clamp(6px,1vw,14px)';
+      block.items.forEach((line, k) => {
+        const i = (line.d != null) ? line.d : step.i++;
+        const n = el('p', line.s + ' rv', esc(line.t));
+        n.style.setProperty('--i', i);
+        wrap.appendChild(n);
+      });
+      return wrap;
+    }
+
+    /* ---- pull quote ---- */
+    case 'quote': {
+      const n = el('blockquote','quote rv', '“' + esc(block.t).replace(/^“|”$/g,'') + '”');
+      n.style.setProperty('--i', delay());
+      return n;
+    }
+
+    /* ---- decorative resource chips ---- */
+    case 'chips': {
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+      if(block.label) wrap.appendChild(el('span','lab', esc(block.label)));
+      const row = el('div','chips');
+      block.items.forEach(c => {
+        row.appendChild(el('span','chip',
+          '<span class="emo">'+c.emo+'</span>'+esc(c.label)));
+      });
+      wrap.appendChild(row);
+      return wrap;
+    }
+
+    /* ---- the three competing tasks ---- */
+    case 'tasks': {
+      const wrap = el('div','tasks rv');
+      wrap.style.setProperty('--i', delay());
+      block.items.forEach(t => {
+        wrap.appendChild(el('div','task',
+          '<span class="lbl">'+esc(t.lbl)+'</span><span class="cop">'+t.cop+'</span>'));
+      });
+      return wrap;
+    }
+
+    /* ---- selectable options ---- */
+    case 'choices': {
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+      wrap.dataset.choices = block.key;
+
+      const letters = block.style === 'letter';
+      const list = el('div', letters ? 'opts' : (block.style === 'row' ? 'rows' : 'grid'));
+      if(block.style === 'mini') list.className = 'grid two';
+
+      block.options.forEach((o, k) => {
+        let cls = 'opt', inner = '';
+        if(letters){
+          inner = '<span class="k">'+esc(o.id)+'</span><span class="txt">'+esc(o.label)+'</span>';
+        } else if(block.style === 'row'){
+          cls = 'row';
+          inner = '<span class="emo">'+o.emo+'</span>'
+                + '<span class="ttl">'+esc(o.ttl)+'</span>'
+                + '<span class="sub">'+esc(o.sub)+'</span>';
+        } else {
+          cls = block.style === 'mini' ? 'card mini' : 'card';
+          inner = '<span class="emo">'+o.emo+'</span>'
+                + '<span class="ttl">'+esc(o.ttl)+'</span>'
+                + (o.sub ? '<span class="sub">'+esc(o.sub)+'</span>' : '');
+        }
+        const b = el('button', cls, inner);
+        b.type = 'button';
+        b.dataset.id = o.id;
+        b.setAttribute('aria-pressed', val(block.key) === o.id ? 'true' : 'false');
+        b.addEventListener('click', () => {
+          setVal(block.key, o.id);
+          list.querySelectorAll('[data-id]').forEach(x =>
+            x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+          onChange();
+        });
+        list.appendChild(b);
+      });
+      wrap.appendChild(list);
+
+      /* optional "something else" field attached to this block */
+      if(block.otherKey){
+        const other = el('div','field');
+        other.style.marginTop = '14px';
+        other.dataset.otherfor = block.key;
+        other.appendChild(el('span','lab', esc(block.otherLabel)));
+        const inp = el('input','in');
+        inp.type = 'text';
+        inp.placeholder = block.otherPlaceholder || '';
+        inp.value = val(block.otherKey);
+        inp.setAttribute('aria-label', block.otherLabel);
+        inp.addEventListener('input', () => { setVal(block.otherKey, inp.value); onChange(); });
+        other.appendChild(inp);
+        if(val(block.key) !== block.otherId) other.classList.add('hid');
+        wrap.appendChild(other);
+      }
+      return wrap;
+    }
+
+    /* ---- sets of short fields ---- */
+    case 'inputs': {
+      const layout = block.layout;
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+
+      if(layout === 'numbered'){
+        const stack = el('div','field');
+        block.keys.forEach((k, n) => {
+          const rowEl = el('div','numrow');
+          rowEl.appendChild(el('span','n', pad2(n+1) + '.'));
+          const inp = el('input','in');
+          inp.type = 'text';
+          inp.placeholder = block.placeholders[n] || '';
+          inp.value = val(k);
+          inp.setAttribute('aria-label','Move ' + (n+1));
+          inp.addEventListener('input', () => { setVal(k, inp.value); onChange(); });
+          rowEl.appendChild(inp);
+          stack.appendChild(rowEl);
+        });
+        wrap.appendChild(stack);
+      } else {
+        const trio = el('div','trio words');
+        block.keys.forEach((k, n) => {
+          const inp = el('input','in');
+          inp.type = 'text';
+          inp.placeholder = block.placeholders[n] || '';
+          inp.value = val(k);
+          inp.setAttribute('aria-label', 'Word ' + (n+1));
+          inp.autocapitalize = 'none';
+          inp.addEventListener('input', () => { setVal(k, inp.value); onChange(); });
+          trio.appendChild(inp);
+        });
+        wrap.appendChild(trio);
+      }
+      return wrap;
+    }
+
+    /* ---- pick three emoji, no keyboard involved ---- */
+    case 'emojipick': {
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+      if(block.label) wrap.appendChild(el('span','lab', esc(block.label)));
+
+      const slotsEl = el('div','slots');
+      const palette = el('div','palette');
+
+      const draw = () => {
+        block.keys.forEach((k, n) => {
+          const btn = slotsEl.children[n];
+          const v = val(k);
+          btn.textContent = '';
+          if(v){
+            btn.classList.add('filled');
+            btn.appendChild(document.createTextNode(v));
+            btn.setAttribute('aria-label', 'Emoji ' + (n+1) + ': ' + v + '. Activate to remove.');
+          } else {
+            btn.classList.remove('filled');
+            btn.appendChild(el('span','idx', pad2(n+1)));
+            btn.setAttribute('aria-label', 'Emoji slot ' + (n+1) + ', empty');
+          }
+        });
+      };
+
+      block.keys.forEach((k, n) => {
+        const slot = el('button','slot');
+        slot.type = 'button';
+        slot.addEventListener('click', () => {
+          if(!val(k)) return;
+          setVal(k, '');
+          draw();
+          onChange();
+        });
+        slotsEl.appendChild(slot);
+      });
+
+      block.palette.forEach(emo => {
+        const b = el('button','pick', emo);
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Choose ' + emo);
+        b.addEventListener('click', () => {
+          /* fill the first empty slot; once all three are taken, a new
+             pick replaces the last one rather than doing nothing */
+          const next = block.keys.find(k => !val(k)) || block.keys[block.keys.length - 1];
+          setVal(next, emo);
+          draw();
+          onChange();
+        });
+        palette.appendChild(b);
+      });
+
+      wrap.appendChild(slotsEl);
+      wrap.appendChild(palette);
+      draw();
+      return wrap;
+    }
+
+    /* ---- one text answer ---- */
+    case 'text': {
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+      if(block.after) wrap.dataset.after = block.after;
+      const id = 'f_' + block.key;
+      const lab = el('label','lab', esc(block.label));
+      lab.setAttribute('for', id);
+      wrap.appendChild(lab);
+      const t = el('textarea','in');
+      t.id = id;
+      t.rows = block.rows || 2;
+      t.placeholder = block.placeholder || '';
+      t.value = val(block.key);
+      t.addEventListener('input', () => { setVal(block.key, t.value); onChange(); });
+      wrap.appendChild(t);
+      if(block.after && !val(block.after)) wrap.classList.add('hid');
+      return wrap;
+    }
+  }
+  return el('div');
+}
+
+/* ============================================================
+   SCREEN: WELCOME
+   ============================================================ */
+function renderWelcome(resume){
+  applyTheme('cream');
+  setProgress(0);
+
+  const body = [];
+  const brand = el('div','field');
+  brand.style.gap = 'clamp(4px,1vw,12px)';
+
+  const mark = logoNode('lg');
+  mark.classList.add('rv');
+  mark.style.setProperty('--i', 0);
+  mark.style.marginBottom = 'clamp(6px,1.4vw,18px)';
+  brand.appendChild(mark);
+
+  const mega = el('h1','mega hero rv', "Let’s<br>high five.");
+  mega.style.setProperty('--i', 1);
+  brand.appendChild(mega);
+
+  const sub = el('p','h-sm rv', '5 minutes to reflect.<br>5 minutes to grow.');
+  sub.style.setProperty('--i', 4);
+  brand.appendChild(sub);
+  body.push(brand);
+
+  const ask = el('div','field rv');
+  ask.style.setProperty('--i', 6);
+  ask.style.maxWidth = '720px';
+  const lab = el('label','lab','First things first — who are you?');
+  lab.setAttribute('for','nameInput');
+  ask.appendChild(lab);
+
+  const input = el('input','in big-in');
+  input.id = 'nameInput';
+  input.type = 'text';
+  input.placeholder = 'Your name';
+  input.autocomplete = 'given-name';
+  input.value = state.name || '';
+  ask.appendChild(input);
+  body.push(ask);
+
+  const go = el('button','btn rv','I&rsquo;m ready <span class="arw">&rarr;</span>');
+  go.type = 'button';
+  go.style.setProperty('--i', 8);
+  go.style.alignSelf = 'flex-start';
+  go.disabled = !input.value.trim();
+
+  const actions = el('div','field rv');
+  actions.style.setProperty('--i', 8);
+  actions.style.gap = '18px';
+  actions.style.alignItems = 'flex-start';
+  actions.appendChild(go);
+  body.push(actions);
+
+  /* returning mid-way through? offer to pick up where they left off */
+  if(resume){
+    const back = el('div','field rv');
+    back.style.setProperty('--i', 10);
+    back.style.gap = '10px';
+    back.appendChild(el('p','note',
+      'Looks like you started this already — you were on question '
+      + pad2(Math.min(resume.screen, TOTAL_Q)) + '.'));
+    const rowEl = el('div','chips');
+    const cont = el('button','btn ghost','Continue <span class="arw">&rarr;</span>');
+    cont.type = 'button';
+    cont.addEventListener('click', () => {
+      state = resume;
+      if(!state.name) state.name = input.value.trim();
+      goTo(Math.min(state.screen, TOTAL_Q), 1);
+    });
+    const fresh = el('button','nav','Start over');
+    fresh.type = 'button';
+    fresh.addEventListener('click', () => {
+      clearProgress();
+      state = {name:'', screen:0, answers:{}, startedAt:null, completedAt:null};
+      render(0);
+    });
+    rowEl.appendChild(cont);
+    rowEl.appendChild(fresh);
+    back.appendChild(rowEl);
+    body.push(back);
+  }
+
+  const start = () => {
+    const n = input.value.trim();
+    if(!n) { input.focus(); return; }
+    state.name = n;
+    if(!state.startedAt) state.startedAt = new Date().toISOString();
+    save(true);
+    goTo(1, 1);
+  };
+  input.addEventListener('input', () => {
+    state.name = input.value.trim();
+    go.disabled = !state.name;
+    save();
+  });
+  input.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); start(); }
+  });
+  go.addEventListener('click', start);
+
+  const screen = frame({
+    eyebrowLeft: 'Friday Five ✋ — ' + FF_CONFIG.week,
+    eyebrowRight: FF_CONFIG.studio + ' Studio',
+    body
+  });
+  screen.querySelector('.inner').style.gap = 'clamp(12px,1.8vw,22px)';
+  stage.replaceChildren(screen);
+  requestAnimationFrame(markScroll);
+  setTimeout(() => { if(!resume) input.focus({preventScroll:true}); }, 380);
+}
+
+/* ============================================================
+   SCREEN: QUESTION
+   ============================================================ */
+function renderQuestion(n){                       // n = 1…9
+  const q = QUESTIONS[n-1];
+  applyTheme(q.theme);
+  setProgress(n - 1);
+
+  const step = {i:0};
+  const body = [];
+  const foot = el('div','foot');
+  const back = el('button','nav back','<span>&larr;</span> Back');
+  back.type = 'button';
+  const next = el('button','nav next', (n === TOTAL_Q ? 'Finish' : 'Next') + ' <span>&rarr;</span>');
+  next.type = 'button';
+
+  const refresh = () => {
+    /* reveal any follow-up blocks whose trigger now has an answer */
+    stage.querySelectorAll('[data-after]').forEach(node => {
+      node.classList.toggle('hid', !val(node.dataset.after));
+    });
+    /* show the free-text field when "something else" is picked */
+    q.blocks.forEach(b => {
+      if(b.type === 'choices' && b.otherKey){
+        const node = stage.querySelector('[data-otherfor="'+b.key+'"]');
+        if(node) node.classList.toggle('hid', val(b.key) !== b.otherId);
+      }
+    });
+    next.disabled = !isComplete(q);
+    markScroll();
+  };
+
+  q.blocks.forEach(b => body.push(renderBlock(b, step, refresh)));
+
+  const hint = el('span','hint', keyboardHint(q));
+  foot.appendChild(back);
+  foot.appendChild(hint);
+  foot.appendChild(next);
+
+  back.addEventListener('click', () => goTo(n - 1, -1));
+  next.addEventListener('click', () => { if(!next.disabled) goTo(n + 1, 1); });
+
+  const screen = frame({
+    eyebrowLeft: pad2(n) + ' / ' + pad2(TOTAL_Q) + ' — ' + q.eyebrow,
+    eyebrowRight: (n === 1 && state.name)
+      ? 'Okay ' + esc(state.name) + ', let’s go.'
+      : 'Friday Five ✋',
+    body, foot
+  });
+  stage.replaceChildren(screen);
+  refresh();
+  requestAnimationFrame(markScroll);
+}
+
+function keyboardHint(q){
+  const c = q.blocks.find(b => b.type === 'choices');
+  if(!c) return '';
+  return c.style === 'letter' ? 'Press A–E to choose' : 'Press 1–' + c.options.length + ' to choose';
+}
+
+/* ============================================================
+   7. NAVIGATION + VALIDATION
+   ============================================================ */
+function isComplete(q){
+  return q.blocks.every(b => {
+    if(!b.required) return true;
+    if(b.type === 'choices'){
+      const picked = val(b.key);
+      if(!picked) return false;
+      if(b.otherKey && picked === b.otherId) return !!val(b.otherKey).trim();
+      return true;
+    }
+    if(b.type === 'inputs' || b.type === 'emojipick') return b.keys.every(k => !!val(k).trim());
+    if(b.type === 'text')   return !!val(b.key).trim();
+    return true;
+  });
+}
+
+let busy = false;
+function goTo(index, dir){
+  if(busy) return;
+  index = Math.max(0, Math.min(TOTAL_Q + 1, index));
+  busy = true;
+  state.screen = index;
+  save(true);
+  stage.classList.add('out');
+  if(dir < 0) stage.classList.add('back');
+  setTimeout(() => {
+    render(index);
+    stage.classList.remove('out','back');
+    stage.scrollTop = 0;
+    busy = false;
+  }, 230);
+}
+
+function render(index){
+  if(index === 0)            renderWelcome(null);
+  else if(index <= TOTAL_Q)  renderQuestion(index);
+  else                       renderFinale();
+}
+
+/* ---- keyboard ---------------------------------------------- */
+function inField(t){
+  return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+document.addEventListener('keydown', e => {
+  const n = state.screen;
+  if(n < 1 || n > TOTAL_Q) return;
+  const q = QUESTIONS[n-1];
+  const nextBtn = stage.querySelector('.nav.next');
+  const backBtn = stage.querySelector('.nav.back');
+
+  /* Enter advances — but never from inside a textarea, and never
+     when the question still needs an answer. */
+  if(e.key === 'Enter'){
+    if(e.target && e.target.tagName === 'TEXTAREA') return;
+    if(nextBtn && !nextBtn.disabled){ e.preventDefault(); nextBtn.click(); }
+    return;
+  }
+  if(inField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  if(e.key === 'ArrowLeft'  && backBtn){ e.preventDefault(); backBtn.click(); return; }
+  if(e.key === 'ArrowRight' && nextBtn && !nextBtn.disabled){ e.preventDefault(); nextBtn.click(); return; }
+
+  /* letter / number shortcuts for the first set of options */
+  const block = q.blocks.find(b => b.type === 'choices');
+  if(!block) return;
+  const group = stage.querySelector('[data-choices="'+block.key+'"]');
+  if(!group) return;
+  const key = e.key.toUpperCase();
+  let idx = -1;
+  if(block.style === 'letter') idx = block.options.findIndex(o => o.id === key);
+  else if(/^[1-9]$/.test(e.key)) idx = parseInt(e.key,10) - 1;
+  if(idx >= 0 && idx < block.options.length){
+    const btn = group.querySelectorAll('[data-id]')[idx];
+    if(btn){ e.preventDefault(); btn.click(); btn.focus({preventScroll:true}); }
+  }
+});
+
+/* ============================================================
+   8. FINALE — the very serious question
+   ============================================================ */
+function renderFinale(){
+  applyTheme('black');
+  setProgress(TOTAL_Q);
+
+  const wrap = el('div','finale');
+  const intro = el('h2','mega rv','One last<br>very serious<br>question.');
+  intro.style.setProperty('--i', 1);
+  wrap.appendChild(intro);
+  const cue = el('p','hint rv','Press any key');
+  cue.style.setProperty('--i', 6);
+  wrap.appendChild(cue);
+  stage.replaceChildren(wrap);
+
+  let opened = false;
+  const open = () => {
+    if(opened) return;
+    opened = true;
+    document.removeEventListener('keydown', open);
+    stage.classList.add('out');
+    setTimeout(() => { stage.classList.remove('out'); renderTheQuestion(); }, 230);
+  };
+  wrap.addEventListener('click', open);
+  document.addEventListener('keydown', open);
+  setTimeout(open, 2200);
+}
+
+function renderTheQuestion(){
+  const wrap = el('div','finale');
+
+  const eyebrow = el('p','eyebrow rv','Friday Five ✋ — ' + FF_CONFIG.week);
+  eyebrow.style.setProperty('--i', 0);
+  wrap.appendChild(eyebrow);
+
+  const q = el('h2','mega rv','Do you love<br>' + esc(FF_CONFIG.studio) + ' so far?');
+  q.style.setProperty('--i', 2);
+  wrap.appendChild(q);
+
+  const duo = el('div','duo rv');
+  duo.style.setProperty('--i', 5);
+  const yes = el('button','giant','Yes ❤️');
+  yes.type = 'button';
+  const no  = el('button','giant','No');
+  no.type = 'button';
+  no.id = 'noBtn';
+  duo.appendChild(yes);
+  duo.appendChild(no);
+  wrap.appendChild(duo);
+
+  const taunt = el('p','','');
+  taunt.id = 'taunt';
+  wrap.appendChild(taunt);
+
+  stage.replaceChildren(wrap);
+
+  yes.addEventListener('click', () => finish('yes'));
+  armNoButton(no, yes, taunt, () => finish('no'));
+}
+
+/* ---- the dodging NO button ---------------------------------
+   It runs away from the cursor, then gives in. After MAX_DODGES
+   it settles back into place and can be clicked for real —
+   choosing NO must always stay possible.
+   ------------------------------------------------------------ */
+function armNoButton(no, yes, taunt, onCaught){
+  const MAX_DODGES = 6;
+  const NEAR = 110;              // px — how close before it bolts
+  let dodges = 0, loose = false, caught = false, lastMove = 0;
+  let cursor = {x:-9999, y:-9999};
+  let placeholder = null;
+
+  const inflate = (r,p) => ({left:r.left-p, top:r.top-p, right:r.right+p, bottom:r.bottom+p});
+  const hits = (a,b) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+
+  function goLoose(){
+    const r = no.getBoundingClientRect();
+    placeholder = el('span');
+    placeholder.style.cssText = 'display:inline-block;width:' + r.width + 'px;height:' + r.height + 'px';
+    no.after(placeholder);
+    no.style.width  = r.width + 'px';
+    no.style.height = r.height + 'px';
+    no.style.left = r.left + 'px';
+    no.style.top  = r.top + 'px';
+    no.classList.add('loose');
+    loose = true;
+  }
+
+  function dodge(){
+    if(caught) return;
+    const now = Date.now();
+    if(now - lastMove < 320) return;
+    lastMove = now;
+
+    if(!loose) goLoose();
+    const r = no.getBoundingClientRect();
+    const y = inflate(yes.getBoundingClientRect(), 48);
+    const W = window.innerWidth, H = window.innerHeight, pad = 18;
+    const maxX = Math.max(pad, W - r.width - pad);
+    const maxY = Math.max(pad, H - r.height - pad);
+
+    let best = null;
+    for(let i = 0; i < 60; i++){
+      const x = pad + Math.random() * (maxX - pad);
+      const t = pad + Math.random() * (maxY - pad);
+      const cand = {left:x, top:t, right:x + r.width, bottom:t + r.height};
+      if(hits(cand, y)) continue;                        // never cover YES
+      const d = Math.hypot(x + r.width/2 - cursor.x, t + r.height/2 - cursor.y);
+      if(!best || d > best.d) best = {x, y:t, d};
+      if(d > Math.min(W, H) * 0.55) break;               // far enough, take it
+    }
+    if(!best) best = {x:pad, y:pad};
+    no.style.left = best.x + 'px';
+    no.style.top  = best.y + 'px';
+
+    dodges++;
+    say(TAUNTS[(dodges - 1) % TAUNTS.length]);
+    if(dodges >= MAX_DODGES) setTimeout(settle, 620);
+  }
+
+  function settle(){
+    if(caught) return;
+    caught = true;
+    no.classList.remove('loose');
+    no.style.left = no.style.top = no.style.width = no.style.height = '';
+    if(placeholder){ placeholder.remove(); placeholder = null; }
+    no.classList.add('given');
+    say('Fine. It’s yours. 🫠');
+  }
+
+  let tauntTimer = null;
+  function say(msg){
+    taunt.textContent = msg;
+    taunt.classList.add('show');
+    clearTimeout(tauntTimer);
+    tauntTimer = setTimeout(() => taunt.classList.remove('show'), 2600);
+  }
+
+  function onMove(e){
+    if(caught || !document.body.contains(no)) return;
+    cursor = {x:e.clientX, y:e.clientY};
+    const r = no.getBoundingClientRect();
+    const dx = Math.max(r.left - cursor.x, 0, cursor.x - r.right);
+    const dy = Math.max(r.top - cursor.y, 0, cursor.y - r.bottom);
+    if(Math.hypot(dx, dy) < NEAR) dodge();
+  }
+  window.addEventListener('mousemove', onMove, {passive:true});
+
+  window.addEventListener('resize', () => {
+    if(!loose || caught) return;
+    const r = no.getBoundingClientRect();
+    no.style.left = Math.min(parseFloat(no.style.left) || 0, window.innerWidth  - r.width  - 18) + 'px';
+    no.style.top  = Math.min(parseFloat(no.style.top)  || 0, window.innerHeight - r.height - 18) + 'px';
+  });
+
+  /* taps (and any cursor that manages to land on it) */
+  no.addEventListener('click', e => {
+    if(caught){ onCaught(); return; }
+    e.preventDefault();
+    cursor = {x:e.clientX || window.innerWidth/2, y:e.clientY || window.innerHeight/2};
+    dodge();   // throttled, so a tap's compatibility mouse events count once
+  });
+}
+
+/* ---- result screens ---------------------------------------- */
+function finish(answer){
+  state.answers.final_answer = (answer === 'yes') ? 'YES ❤️' : 'NO';
+  state.completedAt = new Date().toISOString();
+  save(true);
+
+  const record = buildRecord();
+  submitFridayFive(record);
+  clearProgress();                    // next person starts clean on a shared machine
+
+  applyTheme(answer === 'yes' ? 'green' : 'lilac');
+  setProgress(TOTAL_Q);
+
+  const wrap = el('div','finale');
+
+  if(answer === 'yes'){
+    const hi = el('div','hifive');
+    hi.appendChild(el('span','hand l','✋'));
+    hi.appendChild(el('span','hand r','✋'));
+    for(let i = 0; i < 8; i++){
+      const s = el('i','spark');
+      s.style.setProperty('--a', (i * 45) + 'deg');
+      hi.appendChild(s);
+    }
+    wrap.appendChild(hi);
+    const h = el('h2','mega rv','High five!');
+    h.style.setProperty('--i', 12);
+    wrap.appendChild(h);
+    const line = el('p','h-sm rv',
+      esc(state.name ? 'Nice one, ' + state.name + '. Same time next Friday.' : 'Same time next Friday.'));
+    line.style.setProperty('--i', 15);
+    wrap.appendChild(line);
+    confetti();
+  } else {
+    const h = el('h2','mega rv','Fair enough 😭');
+    h.style.setProperty('--i', 1);
+    wrap.appendChild(h);
+    const line = el('p','h-sm rv',"We’ll work on it. Thanks for saying it out loud — that part matters.");
+    line.style.setProperty('--i', 4);
+    wrap.appendChild(line);
+  }
+
+  const mark = logoNode('md');
+  mark.classList.add('rv');
+  mark.style.setProperty('--i', 16);
+  wrap.appendChild(mark);
+
+  const done = el('p','note rv', destinationNote());
+  done.style.setProperty('--i', 17);
+  wrap.appendChild(done);
+  wrap.appendChild(adminRow());
+
+  stage.replaceChildren(wrap);
+}
+
+function confetti(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colours = ['#E2FF3D','#1B36F5','#FF6A17','#0C0C0C','#C7B4FF','#FAFAF9'];
+  const layer = el('div','confetti');
+  for(let i = 0; i < 40; i++){
+    const p = el('i');
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = colours[i % colours.length];
+    p.style.animationDuration = (1.5 + Math.random() * 1.6) + 's';
+    p.style.animationDelay = (Math.random() * .5) + 's';
+    p.style.transform = 'rotate(' + (Math.random() * 360) + 'deg)';
+    layer.appendChild(p);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 4200);
+}
+
+/* Quiet by design — the team doesn't need these, you do. */
+function adminRow(){
+  const row = el('div','admin rv');
+  row.style.setProperty('--i', 20);
+  row.style.marginTop = 'clamp(16px,3vw,40px)';
+  row.appendChild(el('span','sep','Admin'));
+
+  const msg = el('span','sep','');
+  msg.style.marginLeft = '4px';
+
+  const say = out => {
+    msg.textContent = out === 'saved'    ? '— saved'
+                    : out === 'copied'   ? '— copied'
+                    : out === 'declined' ? '— cancelled'
+                    : out === 'empty'    ? '— nothing to export yet'
+                    : out === 'no-url'   ? '— no sheet URL set'
+                    : (typeof out === 'string' && out.indexOf('rows:') === 0)
+                        ? '— sheet is live, ' + out.slice(5) + ' rows'
+                    : out === 'unreachable' ? '— sheet not reachable'
+                    : '— blocked here, use Copy';
+    clearTimeout(say.t);
+    say.t = setTimeout(() => { msg.textContent = ''; }, 4000);
+  };
+
+  const mk = (label, fn) => {
+    const b = el('button', null, label);
+    b.type = 'button';
+    b.addEventListener('click', () => Promise.resolve(fn()).then(say).catch(() => say('blocked')));
+    row.appendChild(el('span','sep','·'));
+    row.appendChild(b);
+  };
+  mk('JSON',          () => downloadJSON());
+  mk('CSV',           () => downloadCSV());
+  mk('All responses', () => downloadCSV(true));
+  mk('Copy',          () => copyJSON());
+  if(sheetsURL()) mk('Test sheet', () => pingSheet());
+  row.appendChild(msg);
+  return row;
+}
+
+/* ============================================================
+   9. SUBMISSION + EXPORT
+   ============================================================ */
+
+/** look up the readable label behind a stored option id */
+function optionText(questionId, key){
+  const q = QUESTIONS.find(x => x.id === questionId);
+  if(!q) return '';
+  const block = q.blocks.find(b => b.type === 'choices' && b.key === key);
+  if(!block) return '';
+  const opt = block.options.find(o => o.id === val(key));
+  if(!opt) return '';
+  return opt.label || opt.ttl || '';
+}
+
+/** the one flat record that gets saved, exported and (later) POSTed */
+function buildRecord(){
+  const a = state.answers;
+  const g = k => (a[k] || '').toString().trim();
+  return {
+    submitted_at        : state.completedAt || new Date().toISOString(),
+    started_at          : state.startedAt || '',
+    week                : FF_CONFIG.week,
+    employee_name       : state.name || '',
+
+    q1_option           : g('q1_option'),
+    q1_option_text      : optionText('q1','q1_option'),
+    q1_explanation      : g('q1_why'),
+
+    q2_option           : g('q2_option'),
+    q2_option_text      : g('q2_option') === 'other' ? g('q2_other') : optionText('q2','q2_option'),
+    q2_explanation      : g('q2_why'),
+
+    q3_option           : g('q3_option'),
+    q3_option_text      : optionText('q3','q3_option'),
+    q3_explanation      : g('q3_why'),
+
+    q4_first_move       : g('q4_move1'),
+    q4_second_move      : g('q4_move2'),
+    q4_third_move       : g('q4_move3'),
+
+    q5_work_style       : g('q5_style'),
+    q5_work_style_text  : optionText('q5','q5_style'),
+    q5_explanation      : g('q5_why'),
+
+    q6_reaction_words   : [g('q6_word1'), g('q6_word2'), g('q6_word3')].filter(Boolean).join(' / '),
+    q6_next_action      : g('q6_next'),
+
+    q7_option           : g('q7_option'),
+    q7_option_text      : g('q7_option') === 'E' ? g('q7_other') : optionText('q7','q7_option'),
+    q7_explanation      : g('q7_why'),
+
+    q8_pressure_behaviour   : optionText('q8','q8_pressure'),
+    q8_desired_improvement  : optionText('q8','q8_improve'),
+
+    q9_emojis           : [g('q9_emoji1'), g('q9_emoji2'), g('q9_emoji3')].join(' '),
+    q9_reflection       : g('q9_story'),
+    q9_next_week_goal   : g('q9_goal'),
+
+    final_a_plus_answer : g('final_answer')
+  };
+}
+
+/* the last built export, kept in memory for the admin buttons */
+let lastExport = null;
+
+/**
+ * submitFridayFive(data)
+ * ------------------------------------------------------------
+ * The single place a response leaves the app. Right now it:
+ *   1. saves the response locally (localStorage)
+ *   2. logs the structured data to the console
+ *   3. prepares the JSON + CSV export
+ *
+ * IMPORTANT: a static HTML file cannot gather everyone's answers
+ * in one place on its own. Each browser only ever holds its own
+ * submissions. To collect centrally, set FF_CONFIG.MODE to
+ * 'endpoint', give FF_CONFIG.ENDPOINT a URL, and use the hook at
+ * the bottom of this function.
+ */
+function submitFridayFive(data){
+  /* 1 — save locally ---------------------------------------- */
+  let all = [];
+  try { all = JSON.parse(localStorage.getItem(SUBS_KEY)) || []; } catch(e){}
+  all.push(data);
+  try { localStorage.setItem(SUBS_KEY, JSON.stringify(all)); } catch(e){}
+
+  /* 2 — log -------------------------------------------------- */
+  console.log('%c FRIDAY FIVE ✋ submission ', 'background:#E2FF3D;color:#0C0C0C;font-weight:700', data);
+
+  /* 3 — prepare the export ----------------------------------- */
+  lastExport = {
+    json: JSON.stringify(data, null, 2),
+    csv : toCSV([data]),
+    filename: 'friday-five_' + slug(data.employee_name || 'anonymous')
+              + '_' + data.submitted_at.slice(0,10)
+  };
+
+  /* 4 — send it on ------------------------------------------- */
+  sendToBackend(data);
+
+  return lastExport;
+}
+
+/* ============================================================
+   SENDING — Google Sheet by default, any other backend by URL
+   ============================================================ */
+const QUEUE_KEY = 'fridayFive.unsent.v1';
+const sheetsURL = () => (FF_CONFIG.SHEETS_URL || '').trim();
+
+function backendMode(){
+  if(FF_CONFIG.MODE === 'local') return 'local';
+  if(FF_CONFIG.MODE === 'endpoint' && FF_CONFIG.ENDPOINT) return 'endpoint';
+  if(sheetsURL()) return 'sheets';
+  return 'local';
+}
+
+/** what the last screen tells the person about where their answers went */
+function destinationNote(){
+  return backendMode() === 'local'
+    ? 'Answers saved on this device. That’s your Friday Five done.'
+    : 'Answers sent to the studio. That’s your Friday Five done.';
+}
+
+function queued(){
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || []; } catch(e){ return []; }
+}
+function setQueued(list){
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(list)); } catch(e){}
+}
+
+/**
+ * Deliver one response. Local storage already has it, so this is
+ * best-effort: anything that fails goes in a queue and is retried
+ * the next time someone opens the page.
+ *
+ * Google Apps Script note: the POST is sent as text/plain so the
+ * browser treats it as a "simple" request and skips the CORS
+ * preflight that Apps Script cannot answer. The script reads the
+ * body with JSON.parse(e.postData.contents).
+ */
+function sendToBackend(data){
+  const mode = backendMode();
+  if(mode === 'local') return Promise.resolve('local');
+
+  const url = mode === 'sheets' ? sheetsURL() : FF_CONFIG.ENDPOINT;
+  /* optional shared secret — see SECRET in the .gs file */
+  const payload = (mode === 'sheets' && FF_CONFIG.HEADERS && FF_CONFIG.HEADERS.secret)
+    ? Object.assign({secret: FF_CONFIG.HEADERS.secret}, data)
+    : data;
+
+  const opts = mode === 'sheets'
+    ? {method:'POST', mode:'no-cors',
+       headers:{'Content-Type':'text/plain;charset=utf-8'},
+       body: JSON.stringify(payload)}
+    : {method:'POST',
+       headers: Object.assign({'Content-Type':'application/json'}, FF_CONFIG.HEADERS),
+       body: JSON.stringify(data)};
+
+  return fetch(url, opts)
+    .then(r => {
+      console.log('[FRIDAY FIVE] sent →', mode, r.status || '(opaque)');
+      return 'sent';
+    })
+    .catch(err => {
+      console.warn('[FRIDAY FIVE] send failed — kept locally and queued for retry:', err);
+      const q = queued();
+      q.push(data);
+      setQueued(q);
+      return 'queued';
+    });
+}
+
+/** retry anything that never made it out, quietly, on page load */
+function flushQueue(){
+  const q = queued();
+  if(!q.length || backendMode() === 'local') return;
+  setQueued([]);
+  q.forEach(rec => sendToBackend(rec));
+  console.log('[FRIDAY FIVE] retrying ' + q.length + ' queued response(s)');
+}
+
+/**
+ * Check the sheet is wired up, without CORS getting in the way:
+ * the Apps Script doGet() answers a callback= request with JS, so
+ * a <script> tag can read it. Resolves 'rows:<n>' or 'unreachable'.
+ */
+function pingSheet(){
+  return new Promise(resolve => {
+    const url = sheetsURL();
+    if(!url) return resolve('no-url');
+    const cb = 'ffPing' + Math.floor(performance.now() * 1000);
+    const s = document.createElement('script');
+    let settled = false;
+    const done = out => { if(settled) return; settled = true;
+      clearTimeout(timer); try{ delete window[cb]; }catch(e){} s.remove(); resolve(out); };
+    const timer = setTimeout(() => done('unreachable'), 10000);
+    window[cb] = res => done(res && res.ok ? ('rows:' + res.rows) : 'unreachable');
+    s.onerror = () => done('unreachable');
+    s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'callback=' + cb;
+    document.body.appendChild(s);
+  });
+}
+
+/* ---- export helpers ---------------------------------------- */
+function slug(s){
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'anonymous';
+}
+
+function toCSV(rows){
+  if(!rows.length) return '';
+  const cols = Object.keys(rows[0]);
+  const cell = v => '"' + String(v == null ? '' : v).replace(/"/g,'""') + '"';
+  return [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
+}
+
+function allSubmissions(){
+  try { return JSON.parse(localStorage.getItem(SUBS_KEY)) || []; } catch(e){ return []; }
+}
+
+/* Saving a file works two ways: opened as a local index.html it's a plain
+   blob link; served inside a viewer that sandboxes downloads (a published
+   Claude artifact) the host grants saves instead. Try the host first, fall
+   back to the link, and say so if neither works. */
+async function downloadFile(filename, mime, text){
+  try{
+    if(window.claude && typeof window.claude.use === 'function'){
+      const dl = await window.claude.use('downloads');
+      if(dl && dl.save){
+        try{
+          await dl.save({filename: filename, data: text});
+          return 'saved';
+        } catch(err){
+          const code = err && err.code;
+          if(code === 'declined') return 'declined';
+          if(code === 'extension_not_enabled' || code === 'rejected_extension'){
+            await dl.save({filename: filename.replace(/\.[a-z]+$/,'') + '.txt', data: text});
+            return 'saved';
+          }
+          /* anything else: fall through and try the plain link */
+        }
+      }
+    }
+  } catch(e){}
+
+  try{
+    const blob = new Blob([text], {type: mime + ';charset=utf-8'});
+    const url  = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return 'saved';
+  } catch(e){
+    console.warn('[FRIDAY FIVE] this viewer blocks downloads — use Copy instead.', e);
+    return 'blocked';
+  }
+}
+
+function downloadJSON(){
+  const data = lastExport ? lastExport.json : JSON.stringify(buildRecord(), null, 2);
+  const name = (lastExport ? lastExport.filename : 'friday-five') + '.json';
+  return downloadFile(name, 'application/json', data);
+}
+
+function downloadCSV(everyone){
+  const rows = everyone ? allSubmissions() : [lastExport ? JSON.parse(lastExport.json) : buildRecord()];
+  if(!rows.length) return Promise.resolve('empty');
+  const name = everyone
+    ? 'friday-five_all-responses_' + new Date().toISOString().slice(0,10) + '.csv'
+    : (lastExport ? lastExport.filename : 'friday-five') + '.csv';
+  return downloadFile(name, 'text/csv', toCSV(rows));
+}
+
+function copyJSON(){
+  const text = lastExport ? lastExport.json : JSON.stringify(buildRecord(), null, 2);
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(text)
+      .then(() => 'copied')
+      .catch(() => { fallbackCopy(text); return 'copied'; });
+  }
+  fallbackCopy(text);
+  return Promise.resolve('copied');
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch(e){}
+  ta.remove();
+}
+
+/* Hidden admin shortcut: Ctrl/Cmd + Shift + E exports every
+   response stored in this browser as one CSV. */
+document.addEventListener('keydown', e => {
+  if((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e'){
+    e.preventDefault();
+    downloadCSV(true);
+  }
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+(function boot(){
+  flushQueue();
+  const saved = loadProgress();
+  if(saved && (saved.name || Object.keys(saved.answers || {}).length)){
+    const resumeAt = Math.min(saved.screen || 0, TOTAL_Q);
+    state = Object.assign(state, saved, {screen: 0});
+    if(resumeAt > 0){
+      renderWelcome(Object.assign({}, saved, {screen: resumeAt}));
+      return;
+    }
+  }
+  render(0);
+})();
+
+/* handy for testing in the console */
+window.FRIDAY_FIVE = {
+  get state(){ return state; },
+  QUESTIONS, buildRecord, submitFridayFive, sendToBackend, pingSheet, backendMode,
+  toCSV, allSubmissions, queued, downloadJSON, downloadCSV, goTo,
+  reset(){ clearProgress(); location.reload(); }
+};
+</script>
+</body>
+</html>
