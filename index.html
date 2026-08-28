@@ -3,17 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Friday Five — the A+ Studio weekly creative check-in.">
+<meta name="description" content="Friday Five — the APLUS Design Group weekly creative check-in.">
 <title>Friday Five</title>
 
 <!-- ============================================================
-     FRIDAY FIVE ✋  —  A+ Studio weekly creative check-in
+     FRIDAY FIVE ✋  —  APLUS DESIGN GROUP weekly creative check-in
      Single file. No build step. Open index.html and go.
+
+     TWO THINGS YOU MAY WANT TO CHANGE, both in section 3 below:
+       • SHEETS_URL — paste your Google Apps Script web-app URL and
+         every response lands in your sheet.
+       • week — bump 'WEEK 01' each Friday if you like.
+
+     TO SEE THE EXPORT LINKS (they are hidden from the team), open
+     the page with ?admin=1 on the end of the address, or press
+     Ctrl/Cmd + Shift + E from any screen.
 
      SECTIONS IN THIS FILE
        1. STYLE        — design tokens, layout, components
        2. MARKUP       — app shell (progress bar + stage)
-       3. CONFIG       — where you plug a backend in later
+       3. CONFIG       — the Google Sheet URL lives here
        4. QUESTION DATA— all copy + options live in QUESTIONS[]
        5. STATE        — answers object + localStorage autosave
        6. RENDER       — turns question data into screens
@@ -121,7 +130,7 @@ body{
 
 .h-sm{font-family:var(--display);font-weight:500;
   font-size:clamp(17px,2.1vw,27px);line-height:1.18;letter-spacing:-.015em;margin:0;
-  max-width:26ch;text-wrap:balance}
+  max-width:34ch;text-wrap:balance}
 .h-lg{font-family:var(--display);font-weight:600;
   font-size:clamp(26px,4.4vw,62px);line-height:1;letter-spacing:-.035em;margin:0;
   max-width:19ch;text-wrap:balance}
@@ -132,6 +141,12 @@ body{
   font-size:clamp(46px,12.5vw,190px);line-height:.82;letter-spacing:-.055em;margin:0;
   text-transform:uppercase;text-wrap:balance}
 .mega.hero{font-size:clamp(42px,10vw,146px)}
+.sitelink{font-family:var(--utility);font-weight:500;
+  font-size:clamp(10px,1.05vw,13px);letter-spacing:.2em;text-transform:uppercase;
+  color:inherit;text-decoration:none;opacity:.5;align-self:flex-start;
+  border-bottom:1px solid currentColor;padding-bottom:2px;
+  transition:opacity var(--t-fast) ease}
+.sitelink:hover{opacity:1}
 .note{font-size:clamp(13px,1.25vw,16px);line-height:1.5;margin:0;max-width:52ch;opacity:.72}
 
 .quote{font-family:var(--display);font-weight:500;font-style:italic;
@@ -270,7 +285,30 @@ textarea.in:focus{border-width:2px}
 .numrow{display:flex;align-items:center;gap:clamp(10px,1.4vw,20px)}
 .numrow .n{font-family:var(--display);font-weight:800;letter-spacing:-.03em;
   font-size:clamp(22px,3vw,44px);line-height:1;opacity:.4;flex:none}
-.numrow .in{font-size:clamp(17px,2.2vw,32px)}
+.numrow .in{font-size:clamp(16px,1.9vw,26px)}
+
+/* ============================================================
+   MOVE BUILDER — drag a suggestion into a slot, or just type
+   ============================================================ */
+.moves{display:flex;flex-direction:column;gap:clamp(4px,.7vw,10px)}
+.moverow{border-radius:0;padding:0 6px;margin:0 -6px;
+  transition:background var(--t-fast) ease, transform var(--t-fast) var(--ease)}
+.moverow.over{background:rgba(128,128,128,.22);transform:translateX(6px)}
+.moverow.over .in{border-bottom-width:4px}
+.bank{display:flex;flex-wrap:wrap;gap:6px}
+.bank .chip{cursor:grab;user-select:none;-webkit-user-select:none;
+  font-family:var(--body);letter-spacing:0;
+  transition:transform var(--t-fast) var(--ease), background var(--t-fast) ease,
+             color var(--t-fast) ease, opacity var(--t-fast) ease}
+@media (hover:hover){
+  .bank .chip{touch-action:none}
+  .bank .chip:hover{transform:translateY(-3px);background:var(--fg);color:var(--bg)}
+}
+.bank .chip:active{cursor:grabbing}
+.bank .chip.used{opacity:.34}
+.chip-ghost{position:fixed;z-index:60;pointer-events:none;margin:0;
+  transform:translate(-50%,-50%) rotate(-2deg) scale(1.06);
+  background:var(--fg);color:var(--bg);border-color:var(--fg)}
 
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,2vw,30px);
   max-width:760px;width:100%}
@@ -462,10 +500,15 @@ textarea.in:focus{border-width:2.5px}
    ============================================================ */
 const FF_CONFIG = {
   week: 'WEEK 01',
-  studio: 'A+',
+  studio: 'A+',                          // short form, used in the questions
+  studioFull: 'APLUS DESIGN GROUP',      // shown on the welcome + final screens
+  website: 'www.aplusdg.com.au',
 
-  // 👉 PASTE YOUR WEB APP URL HERE — it ends in /exec
-  SHEETS_URL: '',   // e.g. 'https://script.google.com/macros/s/AKfy…/exec'
+  // 👉 PASTE YOUR WEB APP URL HERE — the whole thing, ending in /exec.
+  //    The real one is a long random string, roughly:
+  //    'https://script.google.com/macros/s/AKfycbxT9…70 more characters…/exec'
+  //    Until a real URL is here, answers stay on each person's own device.
+  SHEETS_URL: '',
 
   /* ---- other backends (optional) --------------------------
      Leave MODE as 'auto' to use SHEETS_URL when it is filled in.
@@ -589,23 +632,34 @@ const QUESTIONS = [
 
   /* ---------- 04 ---------- */
   {
-    id:'q4', eyebrow:'GHOST MODE 👻', theme:'navy',
+    id:'q4', eyebrow:'GHOST MODE 👻', theme:'navy', dense:true,
     blocks:[
       {type:'lines', items:[
-        {t:"Your manager gives you something you’ve NEVER done before…", s:'h-lg'},
-        {t:'…and disappears into meetings for 2 hours.', s:'h-xl', d:9}
+        {t:"Your manager gives you something you’ve NEVER done before…", s:'h-sm'},
+        {t:'…and disappears into meetings for 2 hours.', s:'h-lg', d:8}
       ]},
-      {type:'chips', label:'What you have', d:13, items:[
-        {emo:'💻', label:'Google'},
-        {emo:'🤖', label:'Claude / ChatGPT'},
-        {emo:'👩‍💻', label:'Teammates'},
-        {emo:'📚', label:'Tutorials'},
-        {emo:'🧠', label:'Yourself'}
-      ]},
-      {type:'lines', items:[{t:'What are your first THREE moves?', s:'h-lg', d:15}]},
-      {type:'inputs', layout:'numbered', required:true,
+      {type:'lines', items:[{t:'What are your first THREE moves?', s:'h-sm', d:13}]},
+      /* Drag a move up into a slot, or ignore the list and type your own. */
+      {type:'movebuilder', required:true,
        keys:['q4_move1','q4_move2','q4_move3'],
-       placeholders:['First thing I do…','Then…','Then…']}
+       placeholders:['First thing I do…','Then…','Then…'],
+       /* The first five are the resources you actually have — now
+          draggable instead of decorative. */
+       hint:'What you have — drag one up, or write your own',
+       suggestions:[
+         'Google it',
+         'Ask Claude / ChatGPT',
+         'Ask a teammate',
+         'Watch a tutorial',
+         'Work it out myself',
+         'Re-read the brief',
+         'Find a similar past project',
+         'Break it into steps',
+         'Sketch a rough version first',
+         'Set a 25-minute timer',
+         'Message my manager',
+         'Just start and see what breaks'
+       ]}
     ]
   },
 
@@ -651,7 +705,7 @@ const QUESTIONS = [
 
   /* ---------- 07 ---------- */
   {
-    id:'q7', eyebrow:'BOSS BATTLE 🔥', theme:'orange',
+    id:'q7', eyebrow:'BOSS BATTLE 🔥', theme:'orange', dense:true,
     blocks:[
       {type:'tasks', items:[
         {lbl:'Task A', cop:'Due at 12:00.<br><em>Only 15 minutes left to finish.</em>'},
@@ -678,7 +732,7 @@ const QUESTIONS = [
 
   /* ---------- 08 ---------- */
   {
-    id:'q8', eyebrow:'BE HONEST 👀', theme:'black',
+    id:'q8', eyebrow:'BE HONEST 👀', theme:'black', dense:true,
     blocks:[
       {type:'lines', items:[
         {t:'When pressure goes UP,', s:'h-lg'},
@@ -702,8 +756,9 @@ const QUESTIONS = [
          on a phone than on a laptop, so nobody has to find one. */
       {type:'emojipick', required:true, label:'Tap three. Tap one you picked to clear it.',
        keys:['q9_emoji1','q9_emoji2','q9_emoji3'],
-       palette:['🔥','🫠','🚀','😅','🎨','📐','🧠','☕','💛','😵‍💫','🖥️','✏️',
-                '🙌','⚡','🌀','🍜','👀','💡','🛠️','🎧','🌱','🥲','🏁','🤝']},
+       palette:['🥳','😄','🤩','😍','🥰','😌','🎉','✨','🙌','💛','🫶','😂',
+                '🔥','🚀','🎨','📐','🧠','💡','🛠️','🖥️','✏️','🎧','☕','🍜',
+                '🌈','💪','🏆','🏁','⚡','🌱','👀','😅','🫠','😵‍💫','🥲','🤝']},
       {type:'text', key:'q9_story', label:'Tell us the story.',
        placeholder:'Optional.', rows:3},
       {type:'text', key:'q9_goal', label:'Complete the sentence: next week, I want to be better at…',
@@ -735,6 +790,7 @@ const SUBS_KEY  = 'fridayFive.submissions.v1';
 const TOTAL_Q   = QUESTIONS.length;          // 9 — the finale does not count
 
 let state = {
+  id: null,           // one id per session, so the sheet updates one row
   name: '',
   screen: 0,          // 0 = welcome, 1…9 = questions, 10 = finale
   answers: {},
@@ -807,6 +863,20 @@ function logoNode(size){
   const tpl = document.getElementById('logoTpl');
   const wrap = el('span','mark ' + (size || 'sm'));
   if(tpl) wrap.appendChild(tpl.content.cloneNode(true));
+  return wrap;
+}
+
+/** the studio website, small and quiet */
+function siteLink(order){
+  const wrap = el('div','field rv');
+  wrap.style.setProperty('--i', order == null ? 12 : order);
+  const a = document.createElement('a');
+  a.className = 'sitelink';
+  a.href = 'https://' + FF_CONFIG.website.replace(/^https?:\/\//,'');
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = FF_CONFIG.website;
+  wrap.appendChild(a);
   return wrap;
 }
 
@@ -991,6 +1061,136 @@ function renderBlock(block, step, onChange){
       return wrap;
     }
 
+    /* ---- three moves: drag a suggestion in, or type your own ---- */
+    case 'movebuilder': {
+      const wrap = el('div','field rv');
+      wrap.style.setProperty('--i', delay());
+
+      const moves = el('div','moves');
+      const inputs = [];
+
+      block.keys.forEach((k, n) => {
+        const rowEl = el('div','moverow');
+        rowEl.dataset.slot = String(n);
+        const inner = el('div','numrow');
+        inner.appendChild(el('span','n', pad2(n+1) + '.'));
+        const inp = el('input','in');
+        inp.type = 'text';
+        inp.placeholder = block.placeholders[n] || '';
+        inp.value = val(k);
+        inp.setAttribute('aria-label','Move ' + (n+1));
+        inp.addEventListener('input', () => { setVal(k, inp.value); paintBank(); onChange(); });
+        inner.appendChild(inp);
+        rowEl.appendChild(inner);
+        moves.appendChild(rowEl);
+        inputs.push(inp);
+      });
+      wrap.appendChild(moves);
+
+      if(block.hint){
+        const hint = el('span','lab', esc(block.hint));
+        hint.style.marginTop = 'clamp(8px,1.4vw,16px)';
+        wrap.appendChild(hint);
+      }
+
+      const bank = el('div','bank');
+      wrap.appendChild(bank);
+
+      const fill = (slot, text) => {
+        const k = block.keys[slot];
+        setVal(k, text);
+        inputs[slot].value = text;
+        paintBank();
+        onChange();
+      };
+      const firstEmpty = () => block.keys.findIndex(k => !val(k).trim());
+
+      /* a suggestion already sitting in a slot is dimmed in the bank */
+      function paintBank(){
+        const taken = block.keys.map(k => val(k).trim());
+        bank.querySelectorAll('.chip').forEach(c => {
+          c.classList.toggle('used', taken.indexOf(c.dataset.text) > -1);
+        });
+      }
+
+      block.suggestions.forEach(text => {
+        const chip = el('span','chip', esc(text));
+        chip.dataset.text = text;
+        chip.tabIndex = 0;
+        chip.setAttribute('role','button');
+        chip.setAttribute('aria-label','Use “' + text + '” as your next move');
+
+        /* keyboard: Enter or Space drops it into the next empty slot */
+        chip.addEventListener('keydown', ev => {
+          if(ev.key === 'Enter' || ev.key === ' '){
+            ev.preventDefault();
+            const slot = firstEmpty();
+            fill(slot === -1 ? block.keys.length - 1 : slot, text);
+          }
+        });
+
+        /* pointer drag — works with a mouse, falls back to a tap */
+        chip.addEventListener('pointerdown', ev => {
+          if(ev.button != null && ev.button !== 0) return;
+          const startX = ev.clientX, startY = ev.clientY;
+          let ghost = null, hovered = null;
+
+          const clearHover = () => { if(hovered){ hovered.classList.remove('over'); hovered = null; } };
+
+          const move = e => {
+            const far = Math.hypot(e.clientX - startX, e.clientY - startY) > 6;
+            if(!ghost && far){
+              ghost = chip.cloneNode(true);
+              ghost.className = 'chip chip-ghost';
+              document.body.appendChild(ghost);
+            }
+            if(!ghost) return;
+            e.preventDefault();
+            ghost.style.left = e.clientX + 'px';
+            ghost.style.top  = e.clientY + 'px';
+            ghost.style.display = 'none';
+            const under = document.elementFromPoint(e.clientX, e.clientY);
+            ghost.style.display = '';
+            const target = under && under.closest ? under.closest('.moverow') : null;
+            if(target !== hovered){ clearHover(); hovered = target; if(hovered) hovered.classList.add('over'); }
+          };
+
+          const up = e => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', cancel);
+            if(ghost){
+              ghost.remove();
+              const slot = hovered ? parseInt(hovered.dataset.slot, 10) : -1;
+              clearHover();
+              if(slot >= 0){ fill(slot, text); return; }
+              return;                       // dropped in empty space: nothing happens
+            }
+            /* no drag — treat it as a tap */
+            const slot = firstEmpty();
+            fill(slot === -1 ? block.keys.length - 1 : slot, text);
+          };
+
+          const cancel = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', cancel);
+            if(ghost) ghost.remove();
+            clearHover();
+          };
+
+          window.addEventListener('pointermove', move, {passive:false});
+          window.addEventListener('pointerup', up);
+          window.addEventListener('pointercancel', cancel);
+        });
+
+        bank.appendChild(chip);
+      });
+
+      paintBank();
+      return wrap;
+    }
+
     /* ---- pick three emoji, no keyboard involved ---- */
     case 'emojipick': {
       const wrap = el('div','field rv');
@@ -1148,7 +1348,7 @@ function renderWelcome(resume){
     fresh.type = 'button';
     fresh.addEventListener('click', () => {
       clearProgress();
-      state = {name:'', screen:0, answers:{}, startedAt:null, completedAt:null};
+      state = {id:null, name:'', screen:0, answers:{}, startedAt:null, completedAt:null};
       render(0);
     });
     rowEl.appendChild(cont);
@@ -1161,6 +1361,7 @@ function renderWelcome(resume){
     const n = input.value.trim();
     if(!n) { input.focus(); return; }
     state.name = n;
+    if(!state.id) state.id = newId();
     if(!state.startedAt) state.startedAt = new Date().toISOString();
     save(true);
     goTo(1, 1);
@@ -1175,9 +1376,11 @@ function renderWelcome(resume){
   });
   go.addEventListener('click', start);
 
+  body.push(siteLink(12));
+
   const screen = frame({
     eyebrowLeft: 'Friday Five ✋ — ' + FF_CONFIG.week,
-    eyebrowRight: FF_CONFIG.studio + ' Studio',
+    eyebrowRight: FF_CONFIG.studioFull,
     body
   });
   screen.querySelector('.inner').style.gap = 'clamp(12px,1.8vw,22px)';
@@ -1235,6 +1438,7 @@ function renderQuestion(n){                       // n = 1…9
       : 'Friday Five ✋',
     body, foot
   });
+  if(q.dense) screen.querySelector('.inner').style.gap = 'clamp(10px,1.5vw,20px)';
   stage.replaceChildren(screen);
   refresh();
   requestAnimationFrame(markScroll);
@@ -1258,7 +1462,9 @@ function isComplete(q){
       if(b.otherKey && picked === b.otherId) return !!val(b.otherKey).trim();
       return true;
     }
-    if(b.type === 'inputs' || b.type === 'emojipick') return b.keys.every(k => !!val(k).trim());
+    if(b.type === 'inputs' || b.type === 'emojipick' || b.type === 'movebuilder'){
+      return b.keys.every(k => !!val(k).trim());
+    }
     if(b.type === 'text')   return !!val(b.key).trim();
     return true;
   });
@@ -1271,6 +1477,7 @@ function goTo(index, dir){
   busy = true;
   state.screen = index;
   save(true);
+  sendProgress();          // keeps the "in progress" row in the sheet current
   stage.classList.add('out');
   if(dir < 0) stage.classList.add('back');
   setTimeout(() => {
@@ -1492,6 +1699,7 @@ function armNoButton(no, yes, taunt, onCaught){
 
 /* ---- result screens ---------------------------------------- */
 function finish(answer){
+  clearTimeout(progressTimer);      // don't let a late "in progress" ping land after this
   state.answers.final_answer = (answer === 'yes') ? 'YES ❤️' : 'NO';
   state.completedAt = new Date().toISOString();
   save(true);
@@ -1540,7 +1748,14 @@ function finish(answer){
   const done = el('p','note rv', destinationNote());
   done.style.setProperty('--i', 17);
   wrap.appendChild(done);
-  wrap.appendChild(adminRow());
+
+  const site = siteLink(18);
+  site.style.alignItems = 'center';
+  site.querySelector('.sitelink').style.alignSelf = 'center';
+  wrap.appendChild(site);
+
+  /* The exports are for you, not for them — see adminMode(). */
+  if(adminMode()) wrap.appendChild(adminRow());
 
   stage.replaceChildren(wrap);
 }
@@ -1617,15 +1832,20 @@ function optionText(questionId, key){
   return opt.label || opt.ttl || '';
 }
 
-/** the one flat record that gets saved, exported and (later) POSTed */
-function buildRecord(){
+/** the one flat record that gets saved, exported and POSTed */
+function buildRecord(status){
   const a = state.answers;
   const g = k => (a[k] || '').toString().trim();
+  const done = status !== 'in progress';
   return {
-    submitted_at        : state.completedAt || new Date().toISOString(),
-    started_at          : state.startedAt || '',
-    week                : FF_CONFIG.week,
+    /* status + progress sit at the front so the sheet is scannable:
+       one row per person per session, updated live as they go. */
+    status              : done ? 'completed' : 'in progress',
+    progress            : done ? '09 / 09' : pad2(Math.min(state.screen, TOTAL_Q)) + ' / ' + pad2(TOTAL_Q),
     employee_name       : state.name || '',
+    started_at          : state.startedAt || '',
+    submitted_at        : done ? (state.completedAt || new Date().toISOString()) : '',
+    week                : FF_CONFIG.week,
 
     q1_option           : g('q1_option'),
     q1_option_text      : optionText('q1','q1_option'),
@@ -1661,8 +1881,28 @@ function buildRecord(){
     q9_reflection       : g('q9_story'),
     q9_next_week_goal   : g('q9_goal'),
 
-    final_a_plus_answer : g('final_answer')
+    final_a_plus_answer : g('final_answer'),
+
+    /* the key the sheet uses to update this person's row in place
+       instead of adding a new one every time they turn a page */
+    submission_id       : state.id || ''
   };
+}
+
+/* ---- who is allowed to see the export links -----------------
+   Open the page with ?admin=1 on the end of the address and the
+   quiet export row appears on the last screen. Without it, nobody
+   doing the check-in ever sees JSON, CSV or anything technical.
+   Ctrl/Cmd + Shift + E also exports everything, from any screen. */
+function adminMode(){
+  try {
+    return /(^|[?&#])admin(=1|=true)?($|[&#])/i.test(location.search + location.hash);
+  } catch(e){ return false; }
+}
+
+/** a short id for this person's session, so the sheet can update one row */
+function newId(){
+  return 'ff-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
 /* the last built export, kept in memory for the admin buttons */
@@ -1710,7 +1950,20 @@ function submitFridayFive(data){
    SENDING — Google Sheet by default, any other backend by URL
    ============================================================ */
 const QUEUE_KEY = 'fridayFive.unsent.v1';
-const sheetsURL = () => (FF_CONFIG.SHEETS_URL || '').trim();
+
+/* A real deployment URL is one long random string. If what's in the
+   config is still the example (it has an ellipsis in it), treat the
+   sheet as not set up rather than pretending answers were sent. */
+function sheetsURL(){
+  const u = (FF_CONFIG.SHEETS_URL || '').trim();
+  if(!u) return '';
+  if(u.indexOf('…') > -1 || u.indexOf('...') > -1 || !/\/exec\s*$/.test(u)){
+    console.warn('[FRIDAY FIVE] SHEETS_URL is not a real web-app URL yet — ' +
+                 'answers are being kept on this device only.');
+    return '';
+  }
+  return u;
+}
 
 function backendMode(){
   if(FF_CONFIG.MODE === 'local') return 'local';
@@ -1773,6 +2026,18 @@ function sendToBackend(data){
       setQueued(q);
       return 'queued';
     });
+}
+
+/* A live "in progress" row: sent when someone starts and refreshed as
+   they move through, so you can see who is part-way and who stopped.
+   Debounced, so turning pages quickly is still one request. */
+let progressTimer = null;
+function sendProgress(){
+  if(backendMode() === 'local' || !state.name || !state.id) return;
+  clearTimeout(progressTimer);
+  progressTimer = setTimeout(() => {
+    sendToBackend(buildRecord('in progress'));
+  }, 1200);
 }
 
 /** retry anything that never made it out, quietly, on page load */
